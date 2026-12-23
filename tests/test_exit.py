@@ -155,6 +155,15 @@ class Cli(unittest.TestCase):
         with open(os.path.join("trader", "plan.json")) as fh:
             return json.load(fh)
 
+    def test_an_entry_from_another_day_is_refused(self):
+        code, _, _ = run(entry, ["check", "TSLA", "--offline", TSLA, "--now", "2026-10-19 10:15", "--write"])
+        self.assertEqual(code, 0)
+        code, _, err = run(exitp, ["plan", "--now", "2026-10-20 10:16", "--write"])
+        self.assertEqual(code, 1)
+        self.assertIn("is from 2026-10-19 and today is 2026-10-20", err)
+        self.assertFalse(os.path.exists(os.path.join("trader", "plan.json")))
+        self.assertEqual(run(exitp, ["plan", "--now", "2026-10-20 10:16", "--date", "2026-10-19"])[0], 0)
+
     def test_entry_to_plan_end_to_end(self):
         code, _, _ = run(entry, ["check", "TSLA", "--offline", TSLA, "--now", "2026-10-19 10:15", "--write"])
         self.assertEqual(code, 0)

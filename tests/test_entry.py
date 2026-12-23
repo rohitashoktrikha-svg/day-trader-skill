@@ -571,12 +571,14 @@ class Cli(unittest.TestCase):
         shutil.copy(DEMO, os.path.join("charts", "DEMO.json"))
         os.mkdir("trader")
         with open(os.path.join("trader", "watchlist.json"), "w") as fh:
-            json.dump({"created_by": "trader-scanner", "hits": [
+            json.dump({"created_by": "trader-scanner", "created_at": "2026-10-19T14:15:00Z", "mode": "orb",
+                       "as_of": "2026-10-19 10:15 ET", "valid_for": "2026-10-19", "hits": [
                 {"symbol": "TSLA", "setups": ["orb"], "or_high": 362.18, "or_low": 354.47},
                 {"symbol": "ZZZZ", "setups": ["orb"]}, {"symbol": "DEMO", "setups": ["orb"]}]}, fh)
         code, text, _ = run(["watchlist", "--offline", "charts", "--now", "2026-10-19 10:15"])
         self.assertEqual(code, 0)
-        rows = text.splitlines()
+        self.assertIn("Watchlist: orb scan, data as of 2026-10-19 10:15 ET.", text)
+        rows = text.splitlines()[1:]
         self.assertTrue(rows[1].startswith("TSLA    triggered  10:15 AM  $364.18   $362.18"), rows[1])
         self.assertIn("ZZZZ    error: no offline file", rows[2])
         self.assertIn("DEMO    error: DEMO has 1m bars", rows[3])
@@ -584,6 +586,12 @@ class Cli(unittest.TestCase):
         code, text, _ = run(["watchlist", "--offline", "charts", "--now", "2026-10-19 10:12", "--json"])
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(text)[0]["result"]["status"], "waiting")
+        code, text, err = run(["watchlist", "--offline", "charts", "--now", "2026-10-20 10:15"])
+        self.assertEqual((code, text), (1, ""))            # yesterday's scan is refused before any chart is read
+        self.assertIn("OUTDATED: it was made for 2026-10-19, and today is 2026-10-20", err)
+        code, text, err = run(["watchlist"])               # the live clock, no pin
+        self.assertEqual((code, text), (1, ""))
+        self.assertIn("OUTDATED", err)
         code, _, err = run(["watchlist", "--watchlist", "missing.json"])
         self.assertIn("run /trader-scanner first", err)
 

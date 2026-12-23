@@ -858,6 +858,33 @@ def cmd_watch(a):
     return code
 
 
+def watchlist_problem(doc, today):
+    """Why a watchlist is not current on `today` (a New York date), or None when it is.
+    The same rule in trader-scanner, trader-news and trader-entry. A hand-made list of tickers
+    (no created_by, no dates) is not a scan result and always passes."""
+    if not isinstance(doc, dict):
+        return None
+    if doc.get("created_by") != "trader-scanner" and not doc.get("valid_for"):
+        return None
+    made = None
+    try:
+        made = to_eastern(datetime.datetime.strptime(str(doc.get("created_at")), "%Y-%m-%dT%H:%M:%SZ")).date()
+    except ValueError:
+        pass
+    valid = doc.get("valid_for")
+    if not valid:  # a file from before valid_for existed
+        valid = str(doc.get("as_of") or "")[:10] if doc.get("mode") == "orb" else (made.isoformat() if made else "")
+    try:
+        valid = datetime.date(*[int(x) for x in str(valid).split("-")])
+    except (TypeError, ValueError):
+        return "it does not say which day it is for"
+    if today > valid:
+        return "it was made for %s, and today is %s" % (valid.isoformat(), today.isoformat())
+    if made and made > today:
+        return "it was made on %s, after %s" % (made.isoformat(), today.isoformat())
+    return None
+
+
 def cmd_watchlist(a):
     cfg = read_config(a.config)
     opts = _opts(a, cfg)
@@ -868,12 +895,17 @@ def cmd_watchlist(a):
             doc = json.load(fh)
     except ValueError as e:
         raise EntryError("%s is not valid JSON: %s" % (a.watchlist, e))
+    now = parse_now(a.now) if a.now else None
+    if now is not None or not a.offline:  # an offline replay without --now runs on the files' own day
+        why = watchlist_problem(doc, to_eastern(now or utc_now()).date())
+        if why:
+            raise EntryError("%s is OUTDATED: %s. Run /trader-scanner again, or check one ticker: "
+                             "entry.py check TICKER" % (a.watchlist, why))
     hits = [h for h in (doc.get("hits") or []) if isinstance(h, dict) and h.get("symbol")]
     if not hits:
         raise EntryError("no hits in %s: the scanner found nothing to watch" % a.watchlist)
     if a.offline and not os.path.isdir(a.offline):
         raise EntryError("watchlist --offline wants a folder of <TICKER>.json files")
-    now = parse_now(a.now) if a.now else None
     rows = []
     for i, h in enumerate(hits):
         sym = str(h["symbol"]).upper()
@@ -892,6 +924,8 @@ def cmd_watchlist(a):
     if a.json:
         print(json.dumps([{"symbol": s, "result": public(r) if r else None, "error": e} for s, r, e in rows], indent=2))
     else:
+        if doc.get("as_of"):
+            print("Watchlist: %s scan, data as of %s." % (doc.get("mode") or "?", doc["as_of"]))
         print("%-6s  %-9s  %-8s  %-8s  %-9s  %-9s  %s" % ("SYMBOL", "STATUS", "TIME", "PRICE", "LEVEL", "LAST", "VS LEVEL"))
         for s, r, e in rows:
             if e:

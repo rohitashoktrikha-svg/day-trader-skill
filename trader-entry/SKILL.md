@@ -45,7 +45,7 @@ day bar by bar without waiting.
 
 | file | what |
 | --- | --- |
-| `trader/watchlist.json` | the scanner's hits (`hits[].symbol`), for `watchlist` |
+| `trader/watchlist.json` | the scanner's hits (`hits[].symbol`), for `watchlist`. One made for another day is refused as OUTDATED: scan again |
 | `trader/config.json` | `no_entries_before` (09:45) and `no_entries_after` (15:30), New York time. Optional |
 | Yahoo chart API | today's bars, `range=1d&interval=5m` (or `1m`): free, unofficial, can lag |
 | `trader/entry.json` | with `check --write`, or when `watch` triggers: symbol, setup, status, time, bar, price, level, opening range |

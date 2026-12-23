@@ -18,6 +18,7 @@ DAILY = os.path.join(SDIR, "daily-spark-2026-10-19.json")    # 19 real daily cha
 LIVE = os.path.join(SDIR, "spark-3mo-live-2026-10-20.json")  # a real 20-symbol spark answer
 SYMDIR = os.path.join(SDIR, "symdir")                        # trimmed Nasdaq Trader files of Oct 19
 SPARK5 = os.path.join(SDIR, "spark-5m-live-2026-10-20-1001.json")  # real, fetched 10:01:47 AM ET Oct 20
+NULLCLOSE = os.path.join(SDIR, "spark-null-close-live-2026-12-23.json")  # real: Yahoo's Dec 22 closes are missing
 TSLA5 = os.path.join(SDIR, "TSLA-5m-live-2026-10-20-1001.json")    # real v8, fetched with it
 DT = datetime.datetime
 D = datetime.date
@@ -261,7 +262,7 @@ class Daily(unittest.TestCase):
         self.assertEqual({h["symbol"]: h["setups"] for h in hits}, self.EXPECT)
         self.assertEqual(last, D(2026, 10, 16))
         self.assertEqual(counts, {"requested": 19, "fetched": 19, "illiquid": 0, "short": 0, "stale": 0, "scanned": 19,
-                                  "missing": {}, "hits": 15})
+                                  "missing": {}, "split_suspects": [], "hits": 15})
         for sym, tag in self.REEL.items():
             self.assertIn(tag, self.EXPECT[sym], sym)
         blk = [h for h in hits if h["symbol"] == "BLK"][0]
@@ -282,6 +283,16 @@ class Daily(unittest.TestCase):
         for i, t in enumerate(s["t"]):
             if scan.ts_to_eastern(t).date() == day:
                 s["c"][i] = None
+
+    def test_an_unadjusted_split_is_refused(self):
+        now = scan.parse_now("2026-10-19 09:00")
+        for sym, k in (("BLK", 0.1), ("CI", 2.0), ("HD", 1.05)):   # reverse 1:10, forward 2:1, a 5 % dividend
+            s = self.data[sym]
+            s["c"] = [c * k if c is not None and i < len(s["c"]) - 6 else c for i, c in enumerate(s["c"])]
+        hits, counts, _ = scan.scan_daily(self.data, self.syms, now, 0, 0)
+        self.assertEqual((counts["split_suspects"], counts["scanned"]), (["BLK", "CI"], 17))
+        self.assertFalse({"BLK", "CI"} & {h["symbol"] for h in hits})
+        self.assertIn("SPLIT?: skipped 2 charts", scan.split_line(counts))
 
     def test_a_missing_last_close_is_refused(self):
         self.blank("BLK", D(2026, 10, 16))
@@ -513,6 +524,261 @@ class LiveFiveMinute(unittest.TestCase):
         self.assertEqual(len(hits_all), 42)
         for h in hits:
             self.assertIn(h, hits_all)
+
+
+class Current(unittest.TestCase):
+    """Old watchlists and earlier scans are never taken for current data."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.wl = os.path.join(self.d, "watchlist.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def write(self, doc):
+        with open(self.wl, "w") as fh:
+            json.dump(doc, fh)
+
+    def test_the_live_null_close_is_refused(self):
+        self.write({"created_by": "trader-scanner", "created_at": "2026-12-22T14:00:00Z", "mode": "daily",
+                    "as_of": "2026-12-21 close", "valid_for": "2026-12-22", "hits": [{"symbol": "RKLB"}]})
+        with open(self.wl) as fh:
+            before = fh.read()
+        code, text, _ = run(["daily", "--offline", NULLCLOSE, "--now", "2026-12-23 14:00", "--out", self.wl])
+        self.assertEqual(code, 1)
+        self.assertIn("STALE: skipped 2 charts with missing daily closes (2026-12-22: 2)", text)
+        self.assertIn("watchlist.json is OUTDATED: it was made for 2026-12-22, and today is 2026-12-23", text)
+        self.assertNotIn("breakout", text)
+        with open(self.wl) as fh:
+            self.assertEqual(fh.read(), before)
+
+    def test_next_session(self):
+        def nxt(now):
+            return scan.next_session(scan.parse_now(now))
+        self.assertEqual(nxt("2026-10-19 08:00"), D(2026, 10, 19))
+        self.assertEqual(nxt("2026-10-19 16:00"), D(2026, 10, 20))
+        self.assertEqual(nxt("2026-10-16 18:00"), D(2026, 10, 19))   # Friday evening is for Monday
+        self.assertEqual(nxt("2026-12-24 13:00"), D(2026, 12, 28))   # early close, Christmas, weekend
+
+    def test_watchlist_problem(self):
+        def why(day, **doc):
+            return scan.watchlist_problem(dict({"created_by": "trader-scanner"}, **doc), day)
+        new = {"created_at": "2026-10-16T22:00:00Z", "valid_for": "2026-10-19", "mode": "daily"}
+        for day in (16, 18, 19):
+            self.assertIsNone(why(D(2026, 10, day), **new))
+        self.assertIn("made for 2026-10-19", why(D(2026, 10, 20), **new))
+        self.assertIn("after 2026-10-15", why(D(2026, 10, 15), **new))
+        # files from before valid_for existed: the scan's own day only
+        orb = {"created_at": "2026-10-19T14:15:00Z", "mode": "orb", "as_of": "2026-10-19 10:15 ET"}
+        self.assertIsNone(why(D(2026, 10, 19), **orb))
+        self.assertIsNotNone(why(D(2026, 10, 20), **orb))
+        self.assertIsNotNone(why(D(2026, 10, 20), created_at="2026-10-19T12:00:00Z", mode="daily", as_of="2026-10-16 close"))
+        # an old day replayed now: created today, but for the old session
+        self.assertIsNotNone(why(D(2026, 12, 23), **dict(orb, created_at="2026-12-23T18:00:00Z")))
+        self.assertIn("does not say", why(D(2026, 10, 19)))
+        self.assertIn("does not say", why(D(2026, 10, 19), valid_for="soon"))
+        self.assertIsNone(scan.watchlist_problem({"hits": ["TSLA"]}, D(2026, 10, 19)))   # a hand-made list
+        self.assertIsNone(scan.watchlist_problem(["TSLA"], D(2026, 10, 19)))
+
+    def test_scans_say_their_session_and_old_ones_are_refused_as_input(self):
+        code, _, _ = run(["daily", "--offline", DAILY, "--now", "2026-10-19 09:00", "--min-volume", "0", "--out", self.wl])
+        self.assertEqual(code, 0)
+        with open(self.wl) as fh:
+            self.assertEqual(json.load(fh)["valid_for"], "2026-10-19")
+        code, text, _ = run(["status", "--watchlist", self.wl, "--now", "2026-10-19 12:00"])
+        self.assertEqual(code, 0)
+        self.assertIn("CURRENT", text)
+        self.assertIn("data as of 2026-10-16 close", text)
+        code, text, _ = run(["status", "--watchlist", self.wl, "--now", "2026-10-20 08:00"])
+        self.assertEqual(code, 1)
+        self.assertIn("OUTDATED", text)
+        code, text, err = run(["daily", "--offline", DAILY, "--watchlist", self.wl, "--now", "2026-10-20 09:00", "--no-write"])
+        self.assertEqual((code, text), (1, ""))
+        self.assertIn("OUTDATED", err)
+        run(["orb", "--offline", WALL, "--now", "2026-10-19 10:15", "--out", self.wl])
+        with open(self.wl) as fh:
+            doc = json.load(fh)
+        self.assertEqual((doc["mode"], doc["valid_for"]), ("orb", "2026-10-19"))
+        self.assertEqual(run(["status", "--watchlist", os.path.join(self.d, "none.json")])[0], 1)
+
+    def test_no_data_never_writes_an_empty_watchlist(self):
+        self.write({"created_by": "trader-scanner", "created_at": "2026-10-16T12:00:00Z", "valid_for": "2026-10-16", "hits": []})
+        old = scan.yahoo_get, scan.SLEEP
+
+        def down(path):
+            raise scan.ScanError("Yahoo answered HTTP 429")
+        scan.yahoo_get, scan.SLEEP = down, (lambda s: None)
+        try:
+            code, text, _ = run(["daily", "--symbols", "KO,TSLA", "--out", self.wl, "--json"])
+        finally:
+            scan.yahoo_get, scan.SLEEP = old
+        self.assertEqual(code, 1)
+        doc = json.loads(text)
+        self.assertIn("NO DATA: none of the 2 charts came back", doc["error"])
+        self.assertIn("OUTDATED", doc["watchlist_on_disk"])
+        # the feed stops before the cutoff: every chart lacks the last bars
+        code, text, _ = run(["orb", "--offline", SPARK5, "--now", "2026-10-20 11:30", "--out", self.wl])
+        self.assertEqual(code, 1)
+        self.assertIn("NO CURRENT DATA", text)
+        with open(self.wl) as fh:
+            self.assertEqual(json.load(fh)["valid_for"], "2026-10-16")
+
+
+class MassiveBackup(unittest.TestCase):
+    """Missing Yahoo daily closes, filled from Massive. Massive's answers here are made up in the shape of
+    its official Python client; the Yahoo side is the real Dec 23 answer with the Dec 22 close missing."""
+
+    NOW = "2026-12-23 14:00"
+    GAP = D(2026, 12, 22)
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.wl = os.path.join(self.d, "watchlist.json")
+        self.saved = (scan.fetch_spark, scan.massive_get, scan.SLEEP, scan.urllib.request.build_opener)
+        self.env = os.environ.pop(scan.MASSIVE_KEY, None)
+        with open(NULLCLOSE, encoding="utf-8") as fh:
+            self.yahoo = scan.parse_spark(fh.read())
+        scan.fetch_spark = lambda *a, **k: (dict(self.yahoo), {})
+        self.slept = []
+        scan.SLEEP = self.slept.append
+        self.market = {s: dict(scan.daily_closes(self.yahoo[s], scan.parse_now(self.NOW))) for s in self.yahoo}
+        self.market["RKLB"][self.GAP] = 56.25
+        self.market["KO"][self.GAP] = 93.0
+        self.asked = []
+        scan.massive_get = lambda day, key: self.asked.append(day) or self.grouped(day)
+
+    def tearDown(self):
+        scan.fetch_spark, scan.massive_get, scan.SLEEP, scan.urllib.request.build_opener = self.saved
+        os.environ.pop(scan.MASSIVE_KEY, None)
+        if self.env is not None:
+            os.environ[scan.MASSIVE_KEY] = self.env
+        shutil.rmtree(self.d)
+
+    def grouped(self, day, stamp=None):
+        t = ts("%s 20:00" % (stamp or day)) * 1000
+        rows = [{"T": s, "c": m[day], "o": 1, "h": 1, "l": 1, "v": 1, "vw": 1, "n": 1, "t": t}
+                for s, m in self.market.items() if day in m]
+        return {"status": "OK", "adjusted": True, "resultsCount": len(rows), "results": rows}
+
+    def daily(self, *more):
+        return run(["daily", "--symbols", "RKLB,KO", "--now", self.NOW, "--out", self.wl] + list(more))
+
+    def key(self):
+        os.environ[scan.MASSIVE_KEY] = "hush"
+
+    def test_a_gap_is_filled_in_three_requests_and_said(self):
+        self.key()
+        doc = json.loads(self.daily("--json")[1])
+        self.assertNotIn("error", doc)
+        self.assertEqual((doc["scanned"], doc["stale"], doc["as_of"]), (2, 0, "2026-12-22 close"))
+        self.assertEqual((doc["source"], doc["backup"]["filled"], doc["backup"]["requests"]), ("yahoo+massive", 2, 3))
+        self.assertEqual(self.asked, [self.GAP, D(2026, 12, 18), D(2026, 12, 21)])
+        for h in doc["hits"]:
+            self.assertEqual(h["filled_from_massive"], ["2026-12-22"])
+        code, text, _ = self.daily()
+        self.assertIn("Massive backup: filled 2026-12-22 in 2 of 2 charts (3 requests)", text)
+        self.assertIn("gaps from Massive", text)
+        self.assertNotIn("hush", text)
+
+    def test_only_the_gap_is_filled(self):
+        self.key()
+        now = scan.parse_now(self.NOW)
+        before = dict(scan.daily_closes(self.yahoo["KO"], now))
+        out, _ = scan.massive_backup(self.yahoo, ["KO"], {"2026-12-22": 1}, now)
+        self.assertEqual(dict(scan.daily_closes(out["KO"], now)), self.market["KO"])
+        self.assertEqual(dict(scan.daily_closes(self.yahoo["KO"], now)), before)   # the original is untouched
+
+    def test_sources_that_disagree_are_refused(self):
+        self.key()
+        self.market["RKLB"] = {d: c / 2 for d, c in self.market["RKLB"].items()}   # a split on one side only
+        text = self.daily()[1]
+        self.assertIn("STALE: skipped 1 chart", text)
+        self.assertRegex(text, r"refused 1 chart, for example RKLB: the 2026-12-18 close is .* on Yahoo and .* on Massive")
+
+    def test_a_refusal_says_which_side_lacks_the_close(self):
+        self.key()
+        now = scan.parse_now(self.NOW)
+        del self.market["RKLB"][self.GAP]
+        i = [d for d, _ in scan.daily_closes(self.yahoo["KO"], now)].index(D(2026, 12, 7))
+        self.yahoo["KO"]["c"][i] = None
+        out, rep = scan.massive_backup(self.yahoo, ["RKLB", "KO"], {"2026-12-22": 2}, now)
+        self.assertEqual(rep["refused"], {"RKLB": "no 2026-12-22 close from Massive",
+                                          "KO": "its 2026-12-07 gap is not among the sessions read (3 a scan at most)"})
+        self.assertEqual(out, self.yahoo)
+
+    def test_the_gap_missing_on_massive_too(self):
+        self.key()
+        for m in self.market.values():
+            del m[self.GAP]
+        code, text, _ = self.daily()
+        self.assertEqual((code, self.asked), (1, [self.GAP]))
+        self.assertIn("Massive has no bars for 2026-12-22", text)
+        self.assertFalse(os.path.exists(self.wl))
+
+    def test_a_bar_from_another_day_is_never_relabeled(self):
+        self.key()
+        scan.massive_get = lambda day, key: self.grouped(D(2026, 12, 21), stamp=D(2026, 12, 21))
+        code, text, _ = self.daily()
+        self.assertEqual(code, 1)
+        self.assertIn("STALE", text)
+        self.assertFalse(os.path.exists(self.wl))
+        for bad in ({"status": "ERROR"}, [], dict(self.grouped(self.GAP), adjusted=False)):
+            with self.assertRaises(scan.ScanError):
+                scan.parse_grouped(bad, self.GAP)
+
+    def test_no_key_or_the_flag_never_calls_massive(self):
+        code, text, _ = self.daily()
+        self.assertEqual(code, 1)
+        self.assertIn("Massive backup not used: MASSIVE_API_KEY is not set", text)
+        self.key()
+        self.assertNotIn("Massive", self.daily("--no-backup")[1])
+        self.NOW = "2026-12-22 08:00"   # Yahoo is complete here
+        self.assertEqual(json.loads(self.daily("--json")[1])["source"], "yahoo")
+        self.assertEqual(self.asked, [])
+
+    def test_the_plan_stays_inside_five_requests_and_never_asks_for_today(self):
+        now = scan.parse_now("2026-12-23 17:00")
+        miss = {"2026-12-23": 900, "2026-12-22": 900, "2026-12-21": 5, "2026-12-17": 3, "2026-12-16": 1}
+        fill, check = scan.massive_plan(miss, now)
+        self.assertEqual(fill, [D(2026, 12, 17), D(2026, 12, 21), D(2026, 12, 22)])
+        self.assertEqual(check, [D(2026, 12, 15), D(2026, 12, 18)])
+        self.key()
+        rep = scan.massive_backup(self.yahoo, ["KO"], {"2026-12-23": 1}, now)[1]
+        self.assertIn("only today's close is missing", rep["off"])
+        self.assertEqual(self.asked, [])
+
+    def test_the_request_and_its_errors(self):
+        seen, answers, handlers = [], [], []
+
+        class Opener:
+            def open(self, req, timeout=None):
+                seen.append(req)
+                a = answers.pop(0)
+                if isinstance(a, Exception):
+                    raise a
+                return io.BytesIO(a)
+
+        def http(code):
+            return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(b""))
+        scan.urllib.request.build_opener = lambda *h: handlers.extend(h) or Opener()
+        get = self.saved[1]
+        answers[:] = [http(429), b'{"status": "OK"}']
+        self.assertEqual(get(self.GAP, "hush"), {"status": "OK"})
+        self.assertEqual(self.slept, [scan.MASSIVE_WAIT])
+        self.assertEqual(seen[0].full_url, "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/"
+                                           "2026-12-22?adjusted=true&include_otc=false")
+        self.assertEqual((seen[0].get_method(), seen[0].get_header("Authorization")), ("GET", "Bearer hush"))
+        self.assertIn(scan._NoRedirect, handlers)
+        self.assertIsNone(scan._NoRedirect().redirect_request(seen[0], None, 302, "", {}, "https://example.com"))
+        for bad, words in (([http(401)], "key was refused"), ([http(403)], "not released yet"),
+                           ([http(429), http(429)], "requests a minute"), ([b"<html>"], "not JSON"),
+                           ([urllib.error.URLError("no route")], "could not reach Massive: no route")):
+            answers[:] = bad
+            with self.assertRaises(scan.ScanError) as cm:
+                get(self.GAP, "hush")
+            self.assertIn(words, str(cm.exception))
+            self.assertNotIn("hush", str(cm.exception))
 
 
 class Cli(unittest.TestCase):

@@ -25,6 +25,13 @@ V1 = {"budget": 5000, "cash_buffer_pct": 10, "max_position_pct": 25, "max_order_
       "max_trades_per_day": 0, "max_daily_loss_usd": 0, "max_loss_per_trade_usd": 0, "min_reward_risk": 0}
 
 
+def prices_file(d, stamp, **prices):
+    p = os.path.join(d, "prices.json")
+    with open(p, "w") as fh:
+        json.dump({"as_of": stamp, "prices": prices}, fh)
+    return p
+
+
 def at(text):
     return check.parse_now(text)
 
@@ -120,8 +127,9 @@ class TheReel(unittest.TestCase):
             none = os.path.join(d, "none")
             buf = io.StringIO()
             with redirect_stdout(buf):
+                pp = prices_file(d, "2026-10-19T14:14:30Z", TSLA=364.18)
                 code = check.main(["--orders", TSLA_PATH, "--config", CFG_PATH, "--portfolio", none,
-                                   "--prices", none, "--state", none, "--now", NOW, "--out", out])
+                                   "--prices", pp, "--state", none, "--now", NOW, "--out", out])
             text = buf.getvalue()
             self.assertEqual(code, 0)
             self.assertIn("PASS  #1 buy TSLA 8 shares, entry", text)
@@ -181,9 +189,30 @@ class DayTradeChecks(unittest.TestCase):
         for now in ("2026-10-19 11:30", "2026-10-19 10:15"):
             res = check.check([tsla()], cfg(), prices={"TSLA": 366.475}, now=at(now),
                               price_times={"TSLA": QUOTE_TIME})
-            self.assertEqual(verdicts(res), ["PASS"], now)
+            self.assertEqual(verdicts(res), ["BLOCK"], now)
             self.assertEqual(res["results"][0]["entry_ref"], 364.18)
-            self.assertIn("older than 15 minutes", warnings(res))
+            self.assertIn("old price: the TSLA price in trader/prices.json is older than 15 minutes", reasons(res))
+
+    def test_an_entry_needs_a_price_and_an_exit_does_not(self):
+        res = check.check([tsla()], cfg(), now=at(NOW), price_times={})
+        self.assertIn("old price: no TSLA price in trader/prices.json under 15 minutes old", reasons(res))
+        sell = {"symbol": "TSLA", "side": "sell", "qty": "8", "type": "market", "time_in_force": "day"}
+        pf = {"cash": 2000, "positions": [{"ticker": "TSLA", "shares": 8, "price": 364.0}]}
+        res = check.check([sell], cfg(), portfolio=pf, now=at(NOW), price_times={}, made=at("2026-10-16 15:00"))
+        self.assertEqual((verdicts(res), res["results"][0]["kind"]), (["PASS"], "exit"))
+
+    def test_a_price_already_through_the_stop_is_blocked(self):
+        for price, want in ((358.32, "BLOCK"), (350.0, "BLOCK"), (358.40, "PASS")):
+            res = check.check([tsla()], cfg(), prices={"TSLA": price}, now=at(NOW))
+            self.assertEqual(verdicts(res), [want], price)
+        self.assertIn("already at or past the stop 358.32", reasons(
+            check.check([tsla()], cfg(), prices={"TSLA": 350.0}, now=at(NOW))))
+
+    def test_orders_from_another_day_are_blocked(self):
+        for made, want in (("2026-10-16 15:00", "BLOCK"), ("2026-10-19 09:50", "PASS"), ("2026-10-20 09:50", "BLOCK")):
+            self.assertEqual(verdicts(check.check([tsla()], cfg(), now=at(NOW), made=at(made))), [want], made)
+        res = check.check([tsla()], cfg(), now=at(NOW), made=at("2026-10-16 15:00"))
+        self.assertIn("old order: it was made on 2026-10-16 and today is 2026-10-19", reasons(res))
 
     def test_a_lower_price_does_not_shrink_the_risk(self):
         res = check.check([tsla()], cfg(), prices={"TSLA": 360.00}, now=at(NOW))
@@ -475,8 +504,17 @@ class Cli(unittest.TestCase):
             with redirect_stdout(buf):
                 self.assertEqual(check.main(base + ["--now", "2026-10-19 10:55"]), 1)
             self.assertIn("8 shares x 8.16 risk a share = $65.28", buf.getvalue())
-            with redirect_stdout(io.StringIO()):
-                self.assertEqual(check.main(base + ["--now", "2026-10-19 11:30"]), 0)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(check.main(base + ["--now", "2026-10-19 11:30"]), 1)
+            self.assertIn("older than 15 minutes", buf.getvalue())
+            # yesterday's orders file with a fresh price: the command line reads its created_at
+            prices_file(d, "2026-10-20T14:14:00Z", TSLA=364.18)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(check.main(base + ["--now", "2026-10-20 10:15"]), 1)
+            self.assertIn("old order: it was made on 2026-10-19", buf.getvalue())
+            self.assertNotIn("old price", buf.getvalue())
 
     def test_v1_orders_with_a_v1_config_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -487,7 +525,9 @@ class Cli(unittest.TestCase):
             out = os.path.join(d, "state", "risk.json")
             buf = io.StringIO()
             with redirect_stdout(buf):
-                code = check.main(["--orders", V1_ORDERS_PATH, "--config", c, "--portfolio", none, "--prices", none,
+                pp = prices_file(d, datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                 **{o["symbol"]: 100.0 for o in v1_orders()})
+                code = check.main(["--orders", V1_ORDERS_PATH, "--config", c, "--portfolio", none, "--prices", pp,
                                    "--state", none, "--today", V1_TODAY, "--out", out])
             self.assertEqual(code, 0)
             self.assertIn("5 passed, 0 blocked", buf.getvalue())

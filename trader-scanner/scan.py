@@ -6,6 +6,7 @@
     python3 scan.py daily --symbols TSLA,NVDA,AMD     # or --watchlist FILE, or --limit 200
     python3 scan.py orb                               # after 9:50 AM ET: opening-range breakouts so far
     python3 scan.py orb --at 10:15 --or-minutes 15    # cut the clock at 10:15 AM ET
+    python3 scan.py status                            # is trader/watchlist.json still current?
     python3 scan.py orb --offline wall5m.json.gz --now "2026-10-19 10:15" --min-price 0
 
 universe  Downloads Nasdaq Trader's symbol directories (nasdaqlisted.txt and
@@ -55,6 +56,14 @@ like 10:49:45) is dropped, and a bar counts only once it is complete
 (start + 5 minutes <= the clock). Times are New York (ET). --now pins the
 clock ("2026-10-19 10:15", New York time; ...Z for UTC).
 
+Backup for daily, optional: with MASSIVE_API_KEY in the environment (Massive,
+formerly Polygon.io, free Stocks Basic plan), sessions Yahoo has no close for are
+read from Massive's grouped daily endpoint, one request for the whole market.
+At most 5 requests a scan: up to 3 missing sessions and 2 check sessions. A gap
+is filled only when Yahoo and Massive agree on both check sessions, within 1 %,
+and every hit with a filled close says so. Only days before today are asked for.
+It reads prices only. --no-backup turns it off.
+
 Yahoo's endpoints are free, unofficial and can lag. query2 first, query1 on
 a 429 or 5xx, one retry after a pause on a 429. A polite pause between
 requests (--pause). Partial results are reported as partial.
@@ -63,6 +72,11 @@ requests (--pause). Partial results are reported as partial.
 with nasdaqlisted.txt and otherlisted.txt; daily and orb take a folder of
 <T>.json v8 chart files or spark responses, or one file that is a spark
 response, a v8 chart, or a bundle {"TSLA": <v8 json>, ...}. .json.gz is fine.
+
+Every watchlist says which session it is for ("valid_for"). Once that day is
+over it is refused as input here, in trader-news and in trader-entry. A scan
+that could not read current data writes nothing and says what the file on disk
+is. --now pins the clock to replay an old list on its own day.
 
 A scan is a list of charts that match a rule, not a list of stocks to buy.
 Exit code 0 when the scan found something, 1 when it did not or could not run.
@@ -90,7 +104,14 @@ SLEEP = time.sleep  # tests swap this out
 BAR_MIN = 5
 MAX_CONFIRM = 200   # stage-2 v8 charts per orb scan, most traded first
 MIN_DAILY_BARS = 30
+SPLIT_JUMP = 1.8     # a close this many times the one before, or the inverse, looks like an unadjusted split
 SETUP_SESSIONS = 21  # the last close and the 20 before it: what the daily setups compare
+MASSIVE_GROUPED = "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/"  # + date: prices only
+MASSIVE_KEY = "MASSIVE_API_KEY"
+MASSIVE_FILL = 3     # missing sessions read in one scan, and
+MASSIVE_CHECK = 2    # sessions both sources have, to compare: 5 requests, the free plan's minute
+MASSIVE_WAIT = 61.0  # seconds before the one retry after a 429
+AGREE_PCT = 1.0      # Yahoo and Massive closes must be this close, in percent
 DEFAULT_UNIVERSE = "trader/universe.txt"
 NOTE = "A scan is a list of charts that match a rule, not a list of stocks to buy."
 
@@ -526,6 +547,61 @@ def completed_sessions(now_utc, n):
     return out[::-1]
 
 
+def next_session(now_utc):
+    """The session a daily scan is for: today until today's close, else the next trading day."""
+    now = to_eastern(now_utc)
+    d = now.date()
+    while True:
+        s = session(d)
+        if s and (d > now.date() or now.time() < s[1]):
+            return d
+        d += datetime.timedelta(days=1)
+
+
+def watchlist_problem(doc, today):
+    """Why a watchlist is not current on `today` (a New York date), or None when it is.
+    The same rule in trader-scanner, trader-news and trader-entry. A hand-made list of tickers
+    (no created_by, no dates) is not a scan result and always passes."""
+    if not isinstance(doc, dict):
+        return None
+    if doc.get("created_by") != "trader-scanner" and not doc.get("valid_for"):
+        return None
+    made = None
+    try:
+        made = to_eastern(datetime.datetime.strptime(str(doc.get("created_at")), "%Y-%m-%dT%H:%M:%SZ")).date()
+    except ValueError:
+        pass
+    valid = doc.get("valid_for")
+    if not valid:  # a file from before valid_for existed
+        valid = str(doc.get("as_of") or "")[:10] if doc.get("mode") == "orb" else (made.isoformat() if made else "")
+    try:
+        valid = datetime.date(*[int(x) for x in str(valid).split("-")])
+    except (TypeError, ValueError):
+        return "it does not say which day it is for"
+    if today > valid:
+        return "it was made for %s, and today is %s" % (valid.isoformat(), today.isoformat())
+    if made and made > today:
+        return "it was made on %s, after %s" % (made.isoformat(), today.isoformat())
+    return None
+
+
+def file_status(path, today):
+    """One plain line on the watchlist already on disk, or "" when there is none."""
+    if not os.path.exists(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except ValueError:
+        return "%s is not readable: do not use it." % path
+    why = watchlist_problem(doc, today)
+    if why:
+        return "%s is OUTDATED: %s. Do not use it as current." % (path, why)
+    if not isinstance(doc, dict) or not doc.get("as_of"):
+        return "%s is a list with no scan time." % path
+    return "%s is an earlier scan (mode %s, data as of %s), not this one." % (path, doc.get("mode"), doc["as_of"])
+
+
 def find_setups(closes):
     """closes (oldest first, >= 30) -> (setup keys, numbers)."""
     c = closes
@@ -552,14 +628,16 @@ def find_setups(closes):
                   "run_pct": run * 100, "range5_pct": rng5 * 100}
 
 
-def scan_daily(data, symbols, now_utc, min_price, min_volume):
+def scan_daily(data, symbols, now_utc, min_price, min_volume, stale=None):
     """Pure. data = {SYM: series}. Returns (hits, counts, last_date).
     A chart with no close for any of the last SETUP_SESSIONS sessions is not scanned:
     its last close is old, or its 20-day levels skip a day. It is counted in
-    counts["stale"], and counts["missing"] says how many charts lack each date."""
+    counts["stale"], and counts["missing"] says how many charts lack each date.
+    A chart with a one-day jump like an unadjusted split goes to counts["split_suspects"].
+    Pass a list as `stale` to collect those symbols."""
     hits, dates = [], {}
     counts = {"requested": len(symbols), "fetched": 0, "illiquid": 0, "short": 0, "stale": 0, "scanned": 0,
-              "missing": {}}
+              "missing": {}, "split_suspects": []}
     needed = completed_sessions(now_utc, SETUP_SESSIONS)
     for sym in symbols:
         s = data.get(sym)
@@ -582,8 +660,13 @@ def scan_daily(data, symbols, now_utc, min_price, min_volume):
         gaps = [d.isoformat() for d in needed if d not in have]
         if gaps:
             counts["stale"] += 1
+            if stale is not None:
+                stale.append(sym)
             for g in gaps:
                 counts["missing"][g] = counts["missing"].get(g, 0) + 1
+            continue
+        if any(max(x / y, y / x) >= SPLIT_JUMP for (_, x), (_, y) in zip(bars, bars[1:]) if x > 0 and y > 0):
+            counts["split_suspects"].append(sym)   # Yahoo can be weeks late adjusting a split
             continue
         counts["scanned"] += 1
         d_last = bars[-1][0]
@@ -793,11 +876,136 @@ def fetch_spark(symbols, rng, interval, pause, a=None):
     return data, failed
 
 
-def read_symbols(a, offline_syms=None):
+# ---------------------------------------------------------------- Massive, the backup for daily closes
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The key goes to api.massive.com and nowhere else."""
+
+    def redirect_request(self, *args, **kw):
+        return None
+
+
+def massive_get(day, key):
+    """One GET: the whole market's daily bars for one date -> JSON. Never prints the key."""
+    req = urllib.request.Request(MASSIVE_GROUPED + day.isoformat() + "?adjusted=true&include_otc=false", headers={
+        "User-Agent": UA, "Accept": "application/json", "Authorization": "Bearer " + key})
+    for attempt in (0, 1):
+        try:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=60) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            e.close()
+            if e.code == 429 and attempt == 0:
+                SLEEP(MASSIVE_WAIT)
+                continue
+            raise ScanError("Massive answered HTTP %d for %s%s" % (e.code, day.isoformat(), {
+                401: ": the key was refused", 429: ": over the plan's requests a minute",
+                403: ": not in the plan, not released yet, or the network blocks the host"}.get(e.code, "")))
+        except (urllib.error.URLError, OSError) as e:
+            raise ScanError("could not reach Massive: %s" % getattr(e, "reason", e))
+        except ValueError:
+            raise ScanError("Massive's answer is not JSON")
+
+
+def parse_grouped(doc, day):
+    """Grouped daily JSON -> {SYM: close}. A bar that is not dated `day` is dropped, never relabeled."""
+    if not isinstance(doc, dict) or doc.get("status") not in ("OK", "DELAYED") or doc.get("adjusted") is not True:
+        raise ScanError("Massive's answer for %s is not the split-adjusted shape this tool knows" % day.isoformat())
+    out = {}
+    for b in doc.get("results") or []:
+        try:
+            sym, close, when = b["T"], float(b["c"]), ts_to_eastern(b["t"] / 1000.0).date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if when == day and close > 0:
+            out[sym] = close
+    if not out:
+        raise ScanError("Massive has no bars for %s" % day.isoformat())
+    return out
+
+
+def massive_plan(missing, now_utc):
+    """(sessions to fill, sessions to check). missing = {date text: charts}, most charts first.
+    Today is never asked for: the free plan gives a day only once it is over."""
+    today = to_eastern(now_utc).date()
+    past = [d for d in completed_sessions(now_utc, SETUP_SESSIONS) if d < today]
+    gaps = [d for d in past if missing.get(d.isoformat())]
+    fill = sorted(gaps, key=lambda d: (-missing[d.isoformat()], -d.toordinal()))[:MASSIVE_FILL]
+    # few charts miss a check session, and a recent one also catches a split only one source has adjusted
+    rest = sorted((d for d in past if d not in fill), key=lambda d: (missing.get(d.isoformat(), 0), -d.toordinal()))
+    return sorted(fill), sorted(rest[:MASSIVE_CHECK])
+
+
+def massive_backup(data, stale, missing, now_utc):
+    """Fill Yahoo's missing closes. -> (data with filled copies, report). Never raises, never guesses."""
+    rep = {"asked": len(stale), "requests": 0, "filled": {}, "refused": {}, "off": ""}
+    key = os.environ.get(MASSIVE_KEY, "").strip()
+    fill, check = massive_plan(missing, now_utc)
+    if not key:
+        rep["off"] = "%s is not set" % MASSIVE_KEY
+    elif not fill:
+        rep["off"] = "only today's close is missing, and the free plan has it after the day ends"
+    if rep["off"]:
+        return data, rep
+    closes = {}
+    try:
+        for d in fill + check:   # the gap first: when Massive lacks it too, the scan stops after one request
+            rep["requests"] += 1
+            closes[d] = parse_grouped(massive_get(d, key), d)
+    except ScanError as e:
+        rep["off"] = str(e)
+        return data, rep
+    needed, out = completed_sessions(now_utc, SETUP_SESSIONS), dict(data)
+    for sym in stale:
+        have = dict(daily_closes(data[sym], now_utc))
+        gaps = [d for d in needed if d not in have]
+        why = ""
+        for d in gaps:
+            if d not in closes:
+                why = "its %s gap is not among the sessions read (%d a scan at most)" % (d.isoformat(), MASSIVE_FILL)
+            elif sym not in closes[d]:
+                why = "no %s close from Massive" % d.isoformat()
+        for d in check:
+            y, m = have.get(d), closes[d].get(sym)
+            if not why and (y is None or m is None):
+                why = "no %s close from both sources to compare" % d.isoformat()
+            elif not why and abs(y - m) > m * AGREE_PCT / 100:
+                why = "the %s close is %s on Yahoo and %s on Massive" % (d.isoformat(), money(y), money(m))
+        if why:
+            rep["refused"][sym] = why
+            continue
+        s = dict(data[sym], t=list(data[sym]["t"]), c=list(data[sym]["c"]))
+        for d in gaps:
+            at = eastern_to_utc(datetime.datetime.combine(d, OPEN))
+            s["t"].append(int((at - datetime.datetime(1970, 1, 1)).total_seconds()))
+            s["c"].append(closes[d][sym])
+        out[sym] = s
+        rep["filled"][sym] = [d.isoformat() for d in gaps]
+    return out, rep
+
+
+def backup_lines(rep):
+    """Plain lines on what the backup did."""
+    if rep["off"]:
+        return ["Massive backup not used: %s." % rep["off"]]
+    lines, n, bad = [], len(rep["filled"]), rep["refused"]
+    if n:
+        lines.append("Massive backup: filled %s in %s of %s charts (%d requests). Yahoo and Massive agree within "
+                     "%g%% on the sessions compared." % (
+                         ", ".join(sorted({d for v in rep["filled"].values() for d in v})), "{:,}".format(n),
+                         "{:,}".format(rep["asked"]), rep["requests"], AGREE_PCT))
+    if bad:
+        sym = sorted(bad)[0]
+        lines.append("Massive backup refused %s chart%s, for example %s: %s." % (
+            "{:,}".format(len(bad)), "" if len(bad) == 1 else "s", sym, bad[sym]))
+    return lines
+
+
+def read_symbols(a, offline_syms=None, today=None):
     if a.symbols:
         syms = [s for s in re.split(r"[,\s]+", a.symbols.upper()) if s]
     elif a.watchlist:
-        syms = symbols_from_file(a.watchlist)
+        syms = symbols_from_file(a.watchlist, today)
     elif offline_syms is not None and not a.universe:
         syms = sorted(offline_syms)  # offline: every chart in the file, unless a list was given
     else:
@@ -816,7 +1024,7 @@ def read_symbols(a, offline_syms=None):
     return out
 
 
-def symbols_from_file(path):
+def symbols_from_file(path, today=None):
     if not os.path.exists(path):
         raise ScanError("no file at %s" % path)
     with open(path, encoding="utf-8") as fh:
@@ -826,6 +1034,9 @@ def symbols_from_file(path):
             doc = json.loads(text)
         except ValueError as e:
             raise ScanError("%s is not valid JSON: %s" % (path, e))
+        why = watchlist_problem(doc, today) if today else None
+        if why:
+            raise ScanError("%s is OUTDATED: %s. Run a new scan, or pass --symbols." % (path, why))
         items = doc.get("hits", []) if isinstance(doc, dict) else doc
         return [str(x.get("symbol") if isinstance(x, dict) else x).upper() for x in items if x]
     out = []
@@ -915,6 +1126,14 @@ def stale_line(counts):
         ", ..." if len(miss) > len(worst) else "")
 
 
+def split_line(counts):
+    """One plain line on the charts refused for a jump that looks like a split."""
+    s = counts["split_suspects"]
+    return ("SPLIT?: skipped %d chart%s with a one-day jump of %gx or more, either way, which can be a split Yahoo "
+            "has not adjusted (%s%s)." % (len(s), "" if len(s) == 1 else "s", SPLIT_JUMP, ", ".join(s[:5]),
+                                         ", ..." if len(s) > 5 else ""))
+
+
 def cmd_daily(a):
     t0 = time.time()
     now = parse_now(a.now)
@@ -922,36 +1141,64 @@ def cmd_daily(a):
     if a.offline:
         data, failed = load_offline(a.offline)
         offline_syms = sorted(set(data) | set(failed))
-    symbols = read_symbols(a, offline_syms)
+    today = to_eastern(now).date()
+    symbols = read_symbols(a, offline_syms, today)
     if not a.offline:
         progress(a, "Fetching daily closes for %s symbols (%d spark requests)..."
                  % ("{:,}".format(len(symbols)), (len(symbols) + SPARK_MAX - 1) // SPARK_MAX))
         data, failed = fetch_spark(symbols, "3mo", "1d", a.pause, a)
-    hits, counts, last_date = scan_daily(data, symbols, now, a.min_price, a.min_volume)
+    stale, backup = [], None
+    hits, counts, last_date = scan_daily(data, symbols, now, a.min_price, a.min_volume, stale)
+    if stale and not a.offline and not a.no_backup:
+        data, backup = massive_backup(data, stale, counts["missing"], now)
+        if backup["filled"]:   # the same checks again: a chart that still has a gap stays refused
+            hits, counts, last_date = scan_daily(data, symbols, now, a.min_price, a.min_volume)
+    filled = backup["filled"] if backup else {}
+    for h in hits:
+        if h["symbol"] in filled:
+            h["filled_from_massive"] = filled[h["symbol"]]
     nfailed = len(symbols) - counts["fetched"]
     as_of = ("%s close" % last_date.isoformat()) if last_date else None
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "daily",
-           "as_of": as_of, "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
-           "stale": counts["stale"],
-           "source": "yahoo", "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
+           "as_of": as_of, "valid_for": next_session(now).isoformat(),
+           "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
+           "stale": counts["stale"], "split_suspects": counts["split_suspects"],
+           "source": "yahoo+massive" if filled else "yahoo",
+           "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
            "note": NOTE, "hits": hits}
+    if backup:
+        doc["backup"] = {"source": "massive", "asked": backup["asked"], "filled": len(filled),
+                         "refused": len(backup["refused"]), "requests": backup["requests"],
+                         "note": " ".join(backup_lines(backup))}
     if a.offline:
         doc["offline"] = os.path.basename(a.offline.rstrip("/"))
-    refused = counts["stale"] > 0 and counts["scanned"] == 0
+    refused = ""
+    if counts["scanned"] == 0 and counts["stale"]:
+        refused = "%s Nothing scanned, nothing written: a setup on old closes can be false." % stale_line(counts)
+    elif counts["scanned"] == 0 and counts["split_suspects"]:
+        refused = "%s Nothing scanned, nothing written." % split_line(counts)
+    elif not counts["fetched"]:
+        refused = "NO DATA: none of the %s charts came back. Nothing scanned, nothing written." % (
+            "{:,}".format(len(symbols)))
     if not a.no_write and not refused:
         write_json(a.out, doc)
     if a.json:
         if refused:
-            doc["error"] = stale_line(counts) + " Nothing scanned, nothing written."
+            doc["error"] = refused
+            doc["watchlist_on_disk"] = file_status(a.out, today) or None
         print(json.dumps(dict(doc, counts=counts, seconds=round(time.time() - t0, 1)), indent=2))
         return 0 if hits else 1
     if refused:
-        print("%s Nothing scanned, nothing written: a setup on old closes can be false. "
-              "Try again later." % stale_line(counts))
+        print("%s Try again later." % refused)
+        for ln in backup_lines(backup) if backup else []:
+            print(ln)
+        if file_status(a.out, today):
+            print(file_status(a.out, today))
         return 1
     local = to_eastern(now)
-    print("Daily scan, %s ET, closes through %s (Yahoo spark, daily closes only)." % (
-        local.strftime("%a %Y-%m-%d %H:%M"), last_date.isoformat() if last_date else "nothing"))
+    print("Daily scan, %s ET, closes through %s (Yahoo spark%s, daily closes only)." % (
+        local.strftime("%a %Y-%m-%d %H:%M"), last_date.isoformat() if last_date else "nothing",
+        ", gaps from Massive" if filled else ""))
     print("Fetched %s of %s charts%s. %s passed the liquidity filter ($%s+ and %s+ shares)%s; "
           "%s scanned." % ("{:,}".format(counts["fetched"]), "{:,}".format(len(symbols)),
                            (" (%s failed or had no data)" % "{:,}".format(nfailed)) if nfailed else "",
@@ -961,6 +1208,10 @@ def cmd_daily(a):
                            "{:,}".format(counts["scanned"])))
     if counts["stale"]:
         print(stale_line(counts))
+    if counts["split_suspects"]:
+        print(split_line(counts))
+    for ln in backup_lines(backup) if backup else []:
+        print(ln)
     if hits:
         per = [(k, sum(1 for h in hits if k in h["setups"])) for k, _ in SETUPS]
         print("%d chart%s matched a setup: %s." % (len(hits), "" if len(hits) == 1 else "s",
@@ -969,8 +1220,9 @@ def cmd_daily(a):
     else:
         print("No setups.")
     for h in hits[:a.show]:
-        print("  %-6s %10s  RSI %5.1f  %s" % (h["symbol"], money(h["price"]), h["rsi"],
-                                              ", ".join(LABEL[t] for t in h["setups"])))
+        print("  %-6s %10s  RSI %5.1f  %s%s" % (h["symbol"], money(h["price"]), h["rsi"],
+                                                ", ".join(LABEL[t] for t in h["setups"]),
+                                                "  [gap from Massive]" if h["symbol"] in filled else ""))
     if len(hits) > a.show:
         print("  ... and %d more in the watchlist (--show N for more)." % (len(hits) - a.show))
     if not a.no_write:
@@ -1003,7 +1255,7 @@ def cmd_orb(a):
                 if at is None:
                     raise ScanError("offline replay: give --at HH:MM or --now \"YYYY-MM-DD HH:MM\"")
     day, cutoff = orb_window(now, at, a.or_minutes, until, explicit_day)
-    symbols = read_symbols(a, offline_syms)
+    symbols = read_symbols(a, offline_syms, day)
     confirm = None
     if not a.offline:
         today = to_eastern(parse_now(None)).date()
@@ -1029,12 +1281,27 @@ def cmd_orb(a):
     nfailed = len([s for s in symbols if s in failed])
     as_of = "%s %s ET" % (day.isoformat(), cutoff.strftime("%H:%M"))
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "orb",
-           "as_of": as_of, "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
+           "as_of": as_of, "valid_for": day.isoformat(),
+           "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
            "unconfirmed": counts["unconfirmed"], "source": "yahoo", "or_minutes": a.or_minutes,
            "interval": "%dm" % BAR_MIN,
            "filters": {"min_price": a.min_price, "min_volume": a.min_volume}, "note": NOTE, "hits": hits}
     if a.offline:
         doc["offline"] = os.path.basename(a.offline.rstrip("/"))
+    refused = ""
+    if not counts["scanned"] and not counts["illiquid"]:
+        refused = ("NO CURRENT DATA: %s of %s charts came back and none had every 5-minute bar up to %s. "
+                   "Nothing scanned, nothing written." % ("{:,}".format(counts["fetched"]),
+                                                          "{:,}".format(len(symbols)), clock_label(cutoff)))
+        disk = file_status(a.out, day)
+        if a.json:
+            print(json.dumps(dict(doc, error=refused, watchlist_on_disk=disk or None, counts=counts,
+                                  seconds=round(time.time() - t0, 1)), indent=2))
+        else:
+            print(refused + " Try again in a few minutes.")
+            if disk:
+                print(disk)
+        return 1
     if not a.no_write:
         write_json(a.out, doc)
     if a.json:
@@ -1072,6 +1339,30 @@ def _p(x):
     return "{:,.2f}".format(x)
 
 
+def cmd_status(a):
+    """Is the watchlist on disk current? Exit 0 = yes, 1 = no list, or an outdated one."""
+    today = to_eastern(parse_now(a.now)).date()
+    if not os.path.exists(a.watchlist):
+        print("No watchlist at %s: run scan.py daily or scan.py orb." % a.watchlist)
+        return 1
+    try:
+        with open(a.watchlist, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except ValueError as e:
+        raise ScanError("%s is not valid JSON: %s" % (a.watchlist, e))
+    why = watchlist_problem(doc, today)
+    if why:
+        print("OUTDATED: %s: %s. Run a new scan." % (a.watchlist, why))
+        return 1
+    if not isinstance(doc, dict) or doc.get("created_by") != "trader-scanner":
+        print("%s is a hand-made ticker list, not a scan." % a.watchlist)
+        return 0
+    print("CURRENT: %s, mode %s, data as of %s, for the %s session, %d hits. Prices in it are from the scan, "
+          "not from now." % (a.watchlist, doc.get("mode"), doc.get("as_of"), doc.get("valid_for") or today.isoformat(),
+                             len(doc.get("hits") or [])))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Chart Scanner (trader-scanner): daily setups and opening-range breakouts.")
     sub = ap.add_subparsers(dest="cmd")
@@ -1102,6 +1393,10 @@ def main(argv=None):
 
     p = sub.add_parser("daily", help="pre-market setups from daily closes")
     common(p, 5.0, 1000000)
+    p.add_argument("--no-backup", action="store_true", help="never read missing daily closes from Massive")
+    p = sub.add_parser("status", help="is the watchlist on disk still current?")
+    p.add_argument("--watchlist", default="trader/watchlist.json")
+    p.add_argument("--now", help='pretend it is this time ("2026-10-19 10:15" New York, or ...Z)')
     p = sub.add_parser("orb", help="opening-range breakouts so far today")
     common(p, 5.0, 0)
     p.add_argument("--or-minutes", type=int, default=15)
@@ -1115,7 +1410,8 @@ def main(argv=None):
         ap.print_help()
         return 1
     try:
-        return {"universe": cmd_universe, "daily": cmd_daily, "orb": cmd_orb}[a.cmd](a)
+        return {"universe": cmd_universe, "daily": cmd_daily, "orb": cmd_orb,
+                "status": cmd_status}[a.cmd](a)
     except ScanError as e:
         print("scan.py: %s" % e, file=sys.stderr)
         return 1

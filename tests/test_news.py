@@ -82,6 +82,144 @@ class Tagging(unittest.TestCase):
         self.assertEqual(items[0]["touches"], ["AAPL", "GOOGL"])
 
 
+AMC, AMC_CIK, AMC_8K = "AMC", "0001411579", "0001104659-26-077513"
+
+
+class Filings(unittest.TestCase):
+    """Real EDGAR data for AMC, June and July 2026."""
+
+    def items(self, wanted=None):
+        return news.tag(news.parse_submissions(raw("submissions-%s.json" % AMC_CIK), AMC, wanted), {AMC: None})
+
+    def test_every_material_form_not_only_8k(self):
+        items = self.items()
+        self.assertEqual([i["form"] for i in items], ["10-Q", "8-K", "8-K", "424B5", "8-K", "8-K"])  # no 4, 13G, PRE 14A
+        by = {i["form"]: i for i in items}
+        self.assertEqual(by["424B5"]["tags"][:2], ["dilution", "financing"])
+        self.assertTrue(by["424B5"]["important"])
+        self.assertIn("earnings", by["10-Q"]["tags"])
+        self.assertEqual([i["form"] for i in self.items(["424B"])], ["424B5"])
+        self.assertEqual([i["form"] for i in self.items(["4"])], ["4"])   # not 424B5
+
+    def test_debt_default_item(self):
+        it = next(i for i in self.items() if i.get("accession") == AMC_8K)
+        self.assertEqual(it["items"], ["2.04", "7.01", "8.01", "9.01"])
+        self.assertIn("default", it["tags"])
+        self.assertTrue(it["important"])
+        self.assertEqual(it["time"].tzinfo, datetime.timezone.utc)
+        self.assertTrue(it["link"].endswith("/1411579/000110465926077513/%s-index.htm" % AMC_8K))
+
+    def test_form_rules(self):
+        for form, tag_, important in (("S-3", "dilution", True), ("S-3ASR", "dilution", True), ("F-1/A", "dilution", True),
+                                      ("424B5", "dilution", True), ("424B2", "financing", False), ("NT 10-Q", "regulatory", True),
+                                      ("25-NSE", "delisting", True), ("15-12B", "delisting", True), ("10-K", "earnings", True),
+                                      ("SCHEDULE 13D/A", "deal", True), ("SC TO-T", "deal", True)):
+            what, tags, imp = news.form_rule(form)
+            self.assertIn(tag_, tags, form)
+            self.assertEqual(imp, important, form)
+        for form in ("4", "144", "SCHEDULE 13G", "S-8", "DEF 14A", "424H"):
+            self.assertIsNone(news.form_rule(form), form)
+
+    def test_the_text_is_read_and_quoted(self):
+        text = news.filing_text(raw("doc-%s.txt" % AMC_8K))
+        self.assertIn("registered direct offering", text)
+        self.assertNotIn("<", text[:2000])
+        events = news.find_events(text)
+        self.assertIn("dilution", [e["tag"] for e in events])
+        flat = " ".join(text.split())
+        for e in events:
+            self.assertIn(e["quote"].strip(".")[:80].strip(), flat)       # word for word from the filing
+
+    def test_events_in_plain_sentences(self):
+        for tag_, text in (
+                ("default", "On May 1, the Company received a notice of default from the lender."),
+                ("default", "The Company failed to make the interest payment due June 1 on its notes."),
+                ("default", "The Company is not in compliance with the minimum liquidity covenant."),
+                ("default", "On May 1, the Company filed voluntary petitions under chapter 11."),
+                ("default", "These conditions raise substantial doubt about the Company's ability to continue as a going concern."),
+                ("dilution", "The Company entered into an at-the-market offering agreement with the agent."),
+                ("dilution", "The Company announced an underwritten public offering of 5,000,000 shares of its common stock."),
+                ("financing", "The Company entered into a senior secured term loan with the lenders."),
+                ("delisting", "The Company received a letter from Nasdaq stating it is not in compliance with the bid price rule."),
+                ("regulatory", "The Company received a complete response letter for its application."),
+                ("regulatory", "The FDA has approved the drug for adults."),
+                ("accounting", "The financial statements should no longer be relied upon."),
+                ("earnings", "The Company announced its financial results for the third quarter.")):
+            self.assertIn(tag_, [e["tag"] for e in news.find_events(text)], text)
+
+    def test_conditional_and_boilerplate_words_are_not_events(self):
+        for text in (
+                "If an event of default has occurred, the lenders may accelerate the notes.",
+                "No event of default has occurred under the credit agreement.",
+                "Events of default include: (1) failure to pay outstanding principal when due.",
+                "Risks include whether the FDA has approved a competing drug.",
+                "Proceeds from issuance of common stock under at-the-market offering 145,020 109,160 12,004 8,115 77 14",
+                "MARA entered into an Equity Purchase Agreement to acquire 100% of the target.",
+                "This is the five-year anniversary of our initial public offering of Class A Common Stock."):
+            self.assertEqual(news.find_events(text), [], text)
+
+    def test_bank_prospectuses_do_not_bury_the_rest(self):
+        items = [{"id": str(i), "kind": "filing", "form": "424B2", "ticker": "BAC", "important": False,
+                  "time": news.parse_time("2026-10-%02dT10:00:00Z" % (i + 1))} for i in range(9)]
+        notes = []
+        self.assertEqual(len(news.trim_forms(items, notes)), 3)
+        self.assertEqual(notes, ["BAC: 6 more 424B2 filings not listed"])
+
+
+class OtherSources(unittest.TestCase):
+    def test_publisher_and_related_tickers(self):
+        items = news.parse_search(raw("search-PLUG.json"), "PLUG")
+        self.assertEqual(len(items), 6)
+        self.assertEqual(items[0]["publisher"], "Motley Fool")
+        self.assertEqual(news.parse_search(raw("search-PLUG.json"), "KO"), [])
+        wire = next(i for i in items if i["publisher"] == "GlobeNewswire")
+        self.assertEqual(news.evidence(wire)[0], "press_release")
+        self.assertEqual(news.evidence(items[0]), ("reported", "REPORTED by Motley Fool, not verified"))
+
+    def test_halts(self):
+        items = news.parse_halts(raw("halts.xml"), {"SVAQU": None, "FMND": None, "SVA": None})
+        by = {i["ticker"]: i for i in items}
+        self.assertIn("volatility pause", by["SVAQU"]["title"])
+        self.assertIn("trading resumes 12/23/2026 13:22:16 ET", by["SVAQU"]["title"])
+        self.assertEqual(by["SVAQU"]["time"].isoformat(), "2026-12-23T18:07:15+00:00")
+        self.assertEqual(news.evidence(by["SVAQU"])[0], "verified")
+        # halted since 2019 with no resumption: shown however old, and shown again
+        now = news.parse_time("2026-12-23T19:05:00Z")
+        state = {}
+        self.assertIn("SVA", [i["ticker"] for i in news.select(items, state, now)])
+        news.remember(items, state, now)
+        self.assertEqual(sorted(i["ticker"] for i in news.select(items, state, now)), ["FMND", "SVA"])
+
+    def test_headline_tags(self):
+        def tags(title):
+            it = {"id": "x", "source": "Y", "kind": "headline", "ticker": "X", "title": title, "summary": "", "link": "",
+                  "time": None}
+            return news.tag([it], {"X": None})[0]["tags"]
+        self.assertIn("dilution", tags("X Announces Pricing of $50 Million Registered Direct Offering"))
+        self.assertIn("financing", tags("X closes $200 million convertible notes placement"))
+        self.assertIn("default", tags("X misses interest payment, enters forbearance"))
+        self.assertIn("default", tags("X files for Chapter 11 bankruptcy"))
+        self.assertIn("regulatory", tags("X receives subpoena"))
+        self.assertIn("delisting", tags("X gets Nasdaq minimum bid notice"))
+        self.assertNotIn("dilution", tags("X expands its product offerings"))
+        self.assertNotIn("default", tags("X makes dark mode the default"))
+
+    def test_new_tickers_refresh_the_cik_list(self):
+        class F(object):
+            offline, calls = None, 0
+
+            def get(self, *a, **k):
+                self.calls += 1
+                return json.dumps({"0": {"ticker": "NEW", "cik_str": 7}}).encode()
+        f, state = F(), {"ciks": {"OLD": "0000000001"}}
+        day = datetime.date(2026, 12, 23)
+        self.assertEqual(news.cik_map(f, state, ["OLD"], day)["OLD"], "0000000001")
+        self.assertEqual(f.calls, 0)
+        self.assertEqual(news.cik_map(f, state, ["NEW"], day)["NEW"], "0000000007")
+        news.cik_map(f, state, ["ETF"], day)
+        self.assertEqual(f.calls, 1)                       # at most once a day
+
+
 class Check(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -116,7 +254,8 @@ class Check(unittest.TestCase):
     def test_tickers_from_watchlist_and_plan(self):
         wl = os.path.join(self.tmp.name, "watchlist.json")
         with open(wl, "w") as fh:
-            json.dump({"created_by": "trader-scanner", "hits": [{"symbol": "KO", "setups": ["orb"]}]}, fh)
+            json.dump({"created_by": "trader-scanner", "created_at": "2026-10-13T14:15:00Z", "mode": "orb",
+                       "valid_for": "2026-10-13", "hits": [{"symbol": "KO", "setups": ["orb"]}]}, fh)
         plan = os.path.join(self.tmp.name, "plan.json")
         with open(plan, "w") as fh:
             json.dump({"created_by": "trader-exit", "symbol": "AAPL"}, fh)
@@ -128,6 +267,80 @@ class Check(unittest.TestCase):
         tickers = {t for i in json.loads(out)["items"] for t in i["touches"]}
         self.assertEqual(tickers, {"KO"})
         self.assertFalse(os.path.exists(self.state))
+
+    def test_yesterdays_watchlist_and_plan_are_not_used(self):
+        wl, plan = os.path.join(self.tmp.name, "watchlist.json"), os.path.join(self.tmp.name, "plan.json")
+        with open(wl, "w") as fh:
+            json.dump({"created_by": "trader-scanner", "created_at": "2026-10-12T14:15:00Z", "valid_for": "2026-10-12",
+                       "hits": [{"symbol": "KO"}]}, fh)
+        with open(plan, "w") as fh:
+            json.dump({"symbol": "AAPL", "date": "2026-10-12"}, fh)
+        args = list(self.base)
+        args[args.index("--watchlist") + 1], args[args.index("--plan") + 1] = wl, plan
+        code, out, err = run(args)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("watchlist.json is OUTDATED and was not used: it was made for 2026-10-12", err)
+        self.assertIn("plan.json is OUTDATED and was not used: it plans AAPL for 2026-10-12", err)
+
+    def test_an_old_price_is_not_todays_move(self):
+        m = news.parse_chart(raw("chart-TSLA.json"), "TSLA")           # +3.31 % on Mon Oct 19 2026
+        line = news.render_moves([m], now=news.parse_time("2026-10-20T12:00:00Z"))[0]
+        self.assertIn("NOT a price from today", line)
+        self.assertNotIn("MOVING", line)
+        self.assertNotIn("yesterday's close", line)
+        code, out, _ = run(["--tickers", "TSLA", "--no-sec", "--dry-run", "--json",
+                            "--now", "2026-10-20T08:00:00-04:00"] + self.base[:4])
+        mv = json.loads(out)["moves"][0]
+        self.assertEqual((mv["current"], mv["moving"]), (False, False))
+
+    def amc(self, *extra):
+        folder = os.path.join(self.tmp.name, "feeds")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "company_tickers.json"), "w") as fh:
+            json.dump({"0": {"cik_str": int(AMC_CIK), "ticker": AMC, "title": AMC}}, fh)
+        for f in ("submissions-%s.json" % AMC_CIK, "doc-%s.txt" % AMC_8K):
+            with open(os.path.join(folder, f), "wb") as fh:
+                fh.write(raw(f))
+        with open(os.path.join(folder, "yahoo-AMC.xml"), "w") as fh:
+            fh.write("<rss><channel><item><title>AMC stock jumps on earnings</title><link>https://example.com/a</link>"
+                     "<guid>a</guid><pubDate>Thu, 25 Jun 2026 13:00:00 +0000</pubDate></item></channel></rss>")
+        return run(["--tickers", AMC, "--offline", folder, "--dry-run", "--no-moves", "--hours", "72",
+                    "--now", "2026-06-25T21:00:00-04:00", "--state", self.state] + list(extra))
+
+    def test_facts_and_interpretation_are_labeled(self):
+        code, out, err = self.amc()
+        self.assertEqual(code, 0, err)
+        self.assertLess(out.index("VERIFIED: SEC filings"), out.index("REPORTED: headlines"))
+        self.assertIn("FACT: filed with the SEC  INTERPRETATION: may concern default", out)
+        self.assertIn("QUOTE, matched the dilution rule", out)
+        self.assertIn("REPORTED by Yahoo Finance, not verified", out)
+        self.assertIn("Text not read by this tool: open the filing.", out)      # the 8-K whose text is not on file
+        self.assertIn("They can be wrong", out)
+        code, out, _ = self.amc("--json")
+        items = json.loads(out)["items"]
+        by = {i.get("accession") or i["kind"]: i for i in items}
+        self.assertEqual(by[AMC_8K]["evidence"]["status"], "verified")
+        self.assertTrue(by[AMC_8K]["text_read"])
+        self.assertEqual(by["headline"]["evidence"]["status"], "reported")
+        for i in items:
+            self.assertIn("not verified", i["interpretation"]["by"])
+
+    def test_unread_filings_are_said(self):
+        _, out, _ = self.amc("--max-docs", "1")
+        self.assertIn("1 older filings were listed but their text was not read (--max-docs 1)", out)
+
+    def test_a_source_that_fails_is_said(self):
+        class Down(object):
+            offline = None
+
+            def get(self, url, name, sec=False, limit=None):
+                raise news.NewsError("HTTP 503 for %s" % name)
+        errors = []
+        self.assertEqual(news.collect(Down(), {"KO": None}, {"ciks": {"KO": "0000021344"}}, errors=errors), [])
+        text = " ".join(errors)
+        for must in ("trading halts NOT checked", "headlines for KO", "news search for KO", "SEC filing list for KO failed"):
+            self.assertIn(must, text)
+        self.assertIn("Some sources have notes below", news.render([], errors, news.parse_time(NOW)))
 
     def test_no_tickers_is_an_error(self):
         code, _, err = run(self.base)

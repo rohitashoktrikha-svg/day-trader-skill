@@ -58,6 +58,11 @@ email. It refuses to call SEC without one.
 - **Compare like with like.** Growth is against the same quarter a year
   earlier. Quarter-on-quarter changes are shown but many businesses are
   seasonal (Apple's December quarter is always its biggest).
+- **Fiscal labels follow the company's own calendar.** "Q1 2027" can be a
+  quarter that ended in 2026. A label marked `corrected` means that report's
+  cover page tags a period its other reports contradict (Oracle's August 2026
+  10-Q is tagged 2026, Oracle calls the quarter Q1 FY27); `inferred` means no
+  report of its own is in the data. Always give the quarter's end date too.
 - **Say what is derived.** Companies do not file a Q4 10-Q. The fourth
   quarter is the 10-K year minus the three quarters inside it and is marked
   "derived"; derived EPS is approximate.
@@ -71,7 +76,7 @@ email. It refuses to call SEC without one.
 ## Steps
 
 1. Run it for the companies in question (or the tickers on
-   `trader/watchlist.json`):
+   `trader/watchlist.json`, once trader-scanner's `scan.py status` says CURRENT):
 
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/facts.py" TSLA
@@ -82,10 +87,13 @@ email. It refuses to call SEC without one.
    `--cik` a company without a ticker.
 2. Open the latest earnings press release (the EX-99 link) and the 10-Q when
    the numbers need context, and read them.
-3. Write the summary: one line on the quarter (revenue, EPS, growth), one on
-   margins, one on anything unusual (a one-off, a derived quarter, data that
-   lags), and the links. Plain words, real numbers, no adjectives the numbers
-   do not support.
+3. Write the summary in two parts with these headings:
+   - **Verified facts**: the filed numbers and the arithmetic on them (revenue,
+     EPS, growth, margins), a derived quarter or lagging data said as such,
+     and the links. Mark what only management said ("the company says").
+   - **AI interpretation**: what may explain the change, one-offs, what to
+     check. The tool's INTERPRETATION lines belong here, never under facts.
+   Plain words, real numbers, no adjectives the numbers do not support.
 4. If the next report falls inside the planned trade (an overnight hold, or a
    report before the open), say it before `/trader-exit` sets the stop: a stop
    does not protect against a gap, the stock can open past it.

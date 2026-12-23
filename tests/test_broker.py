@@ -114,6 +114,7 @@ class Flow(unittest.TestCase):
         self.state = os.path.join(self.d, "state", "broker.json")
         self.pf = os.path.join(self.d, "portfolio.json")
         self.none = os.path.join(self.d, "none")
+        self.prices = os.path.join(self.d, "prices.json")
 
     def tearDown(self):
         shutil.rmtree(self.d)
@@ -123,9 +124,11 @@ class Flow(unittest.TestCase):
                               "--state", self.state, "--now", kw.get("now", NOW)]
 
     def run_risk(self, now=NOW):
+        with open(self.prices, "w") as fh:   # a price from this minute, as an entry needs
+            json.dump({"as_of": check.parse_now(now).strftime("%Y-%m-%dT%H:%M:%SZ"), "prices": {"TSLA": 364.18}}, fh)
         with redirect_stdout(io.StringIO()):
             return check.main(["--orders", self.orders, "--config", self.cfg, "--portfolio", self.pf,
-                               "--prices", self.none, "--state", self.state, "--now", now, "--out", self.risk])
+                               "--prices", self.prices, "--state", self.state, "--now", now, "--out", self.risk])
 
     def state_doc(self):
         with open(self.state) as fh:
@@ -250,6 +253,27 @@ class Flow(unittest.TestCase):
         self.run_risk(now="2026-10-16 10:15")
         code, text, _ = run(self.args("show", "--index", "1"))
         self.assertIn("not today", text)
+
+    def test_an_entrys_check_expires_and_an_exits_does_not(self):
+        self.assertEqual(self.run_risk(), 0)
+        self.assertEqual(run(self.args("show", now="2026-10-19 10:30"))[0], 0)
+        code, text, _ = run(self.args("show", now="2026-10-19 10:31"))
+        self.assertEqual(code, 1)
+        self.assertIn("NOT READY: the risk check is from 10:15 New York, over 15 minutes ago", text)
+        code, _, err = run(self.args("approve", "--index", "1", "--reply", "yes", now="2026-10-19 14:30"))
+        self.assertEqual(code, 1)
+        self.assertIn("not ready", err)
+        self.assertFalse(os.path.exists(self.state))
+        with open(self.risk) as fh:
+            doc = json.load(fh)
+        del doc["checked_at"]
+        with open(self.risk, "w") as fh:
+            json.dump(doc, fh)
+        self.assertIn("does not say when it ran", run(self.args("show"))[1])
+        doc["results"][0]["kind"] = "exit"
+        with open(self.risk, "w") as fh:
+            json.dump(doc, fh)
+        self.assertEqual(run(self.args("show", now="2026-10-19 15:55"))[0], 0)
 
     def test_blocked_orders_are_never_ready(self):
         self.assertEqual(self.run_risk(now="2026-10-19 09:40"), 1)

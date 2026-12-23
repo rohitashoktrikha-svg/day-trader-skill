@@ -115,6 +115,11 @@ In Claude Code instead of Claude Desktop, keep the order tool on ask in
 `.claude/settings.json`: `"permissions": {"ask": ["mcp__alpaca__place_stock_order"]}`,
 and never put an order tool in `allow`.
 
+**In this repository every order tool is blocked.** Its own `.claude/settings.json`
+lists them all under `deny`, so Claude Code here can show a ticket but cannot send,
+change, cancel or close anything, on paper or live. Never work around that. Only the
+user can lift it, by moving a tool to `ask`.
+
 **Bracket orders on Alpaca.** `place_stock_order` takes
 `take_profit_limit_price` and `stop_loss_stop_price` (and an optional
 `stop_loss_limit_price`). When either is there, the server sets
@@ -138,7 +143,8 @@ that draft orders to Needs approval too.
 ## Steps: the entry
 
 1. `ticket.py show`. Only READY tickets go to the user. A ticket that is NOT
-   READY or BLOCKED goes back to `/trader-risk`.
+   READY or BLOCKED goes back to `/trader-risk`. An entry's risk check is good
+   for 15 minutes; after that get a new price and check again.
 2. Show ONE ticket and ask: "Place this order? Reply yes or no." One order
    per question. Never offer "yes to all".
 3. Run `ticket.py approve --index N --reply "<the user's reply, word for word>"`.

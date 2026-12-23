@@ -120,6 +120,18 @@ An example, the trade in the reel: Tesla, Monday October 19 2026, real data.
 9. **`/trader-alerts`** rings on the stop, the target and at 3:55 PM to
    flatten whatever is still open.
 
+## What is a fact, and what is not
+
+The news monitor and the earnings analyst label every line. A **fact** is a
+filing, a filed number, a quoted sentence or an exchange halt, with its link. A
+headline is **reported**, not verified. Tags, flags and readings are
+**interpretation** by simple rules, or by Claude, and can be wrong.
+
+Old data is refused, not reused: a watchlist is good only for the session it
+was made for, and a scan with missing prices writes nothing. An entry passes the risk
+check only with a price under 15 minutes old and an order made today, and the
+check itself expires after 15 minutes. Getting out is never blocked by this.
+
 ## The tools
 
 All standard-library Python. The data tools read public endpoints and are
@@ -128,13 +140,15 @@ polite about it.
 ```bash
 python3 trader-scanner/scan.py universe                                # ~5,900 US stocks, Nasdaq Trader
 python3 trader-scanner/scan.py daily                                   # pre-market setups, whole universe
+python3 trader-scanner/scan.py status                                  # is the watchlist still current?
 python3 trader-scanner/scan.py orb --at 10:15                          # opening-range breakouts so far
-python3 trader-news/news.py --tickers TSLA --hours 12                  # headlines, 8-Ks, today's move
+python3 trader-news/news.py --tickers TSLA --hours 12                  # headlines, halts, SEC filings, today's move
 python3 trader-entry/entry.py check TSLA --setup orb                   # waiting / triggered / expired
 python3 trader-entry/entry.py watch TSLA --every 30                    # bar by bar until it triggers
 python3 trader-exit/exit.py plan --stop or-mid --target 1R --write     # -> trader/plan.json
 python3 trader-timemachine/timemachine.py run --write                  # 10,000 replays + the history
 python3 trader-budget/size.py --write                                  # -> trader/orders.json
+python3 trader-alerts/alerts.py quote TSLA --write                     # a fresh price, required for an entry
 python3 trader-risk/check.py                                           # PASS / BLOCK per order
 python3 trader-broker/ticket.py show                                   # the tickets, READY or not
 python3 trader-alerts/alerts.py add --from-plan                        # stop, target, flat by close
@@ -166,6 +180,10 @@ yes for it in the chat. Set your brokerage tool to "Needs approval" in Claude
 own "Allow once / Deny" card is a second check. No options, margin, short
 selling or leverage unless you turn them on.
 
+**In this repository the order tools are blocked.** `.claude/settings.json` denies
+every one of them, paper included, so Claude Code here can prepare a ticket but not
+send it. Moving a tool from `deny` to `ask` is your own decision.
+
 **Paper first.** `"paper": true` is the default in `config.example.json`, and
 Alpaca's MCP server defaults to its paper account. Keys live in environment
 variables, never in the chat.
@@ -181,7 +199,8 @@ the stop price.
 
 **The data is free and unofficial.** Yahoo Finance's chart endpoint is not an
 official API: it can lag, change or rate-limit you. The scanner and the entry
-timer read 1-minute or 5-minute bars, not every tick. Check anything that
+timer read 1-minute or 5-minute bars, not every tick. With a free Massive key in
+the environment, the daily scan fills closes Yahoo is missing, and says so. Check anything that
 matters against your broker before you act on it.
 
 **Day-trading rules.** FINRA removed the $25,000 pattern-day-trader minimum
@@ -199,7 +218,7 @@ wash sales likely. Nothing here is tax advice.
 ## Files
 
 ```
-trader-scanner/     SKILL.md, scan.py
+trader-scanner/     SKILL.md, scan.py, DATA-PROVIDERS.md
 trader-news/        SKILL.md, news.py
 trader-entry/       SKILL.md, entry.py
 trader-exit/        SKILL.md, exit.py

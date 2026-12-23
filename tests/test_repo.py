@@ -33,6 +33,39 @@ def every_text_file():
 
 
 class Repo(unittest.TestCase):
+    def test_the_watchlist_rule_is_the_same_everywhere(self):
+        """Each tool is one standalone file, so the rule is copied: the copies must not drift."""
+        bodies = set()
+        for path in ("trader-scanner/scan.py", "trader-entry/entry.py", "trader-news/news.py"):
+            with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
+                src = fh.read()
+            m = re.search(r"def watchlist_problem\(.*?\n    return None\n\n", src, re.S)
+            self.assertTrue(m, path)
+            bodies.add(m.group(0).replace("_dt.", "datetime."))
+        self.assertEqual(len(bodies), 1)
+
+    def test_facts_and_interpretation_are_kept_apart(self):
+        for s in ("trader-news", "trader-analyst"):
+            with open(os.path.join(ROOT, s, "SKILL.md"), encoding="utf-8") as fh:
+                text = fh.read()
+            for must in ("**Verified facts**", "**AI interpretation**"):
+                self.assertIn(must, text, s)
+
+    def test_the_only_added_provider_is_massive_prices(self):
+        with open(os.path.join(ROOT, "trader-scanner", "DATA-PROVIDERS.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        for must in ("Coverage", "Latency", "Limits", "Cost", "Only Massive Basic has been added"):
+            self.assertIn(must, text)
+        for s in SKILLS:
+            for f in os.listdir(os.path.join(ROOT, s)):
+                if f.endswith(".py"):
+                    with open(os.path.join(ROOT, s, f), encoding="utf-8") as fh:
+                        src = fh.read()
+                    self.assertEqual("api.massive.com" in src, f == "scan.py", f)   # prices only, in one tool
+                    for host in ("alpaca.markets", "api.polygon.io", "api.tiingo.com",
+                                 "api.twelvedata.com", "hist.databento.com"):
+                        self.assertNotIn(host, src, f)
+
     def test_eleven_skill_folders_at_the_root(self):
         found = sorted(d for d in os.listdir(ROOT)
                        if os.path.isfile(os.path.join(ROOT, d, "SKILL.md")))
@@ -40,7 +73,8 @@ class Repo(unittest.TestCase):
 
     def test_root_matches_the_reel(self):
         # .claude and trader are this project's own setup and runtime output, not part of the pack
-        root = sorted(d for d in os.listdir(ROOT) if not d.startswith(".git") and d not in (".claude", "trader"))
+        root = sorted(d for d in os.listdir(ROOT) if not d.startswith(".git")
+                      and d not in (".claude", "trader", ".pytest_cache"))
         self.assertEqual(root, sorted([".claude-plugin", "LICENSE", "README.md", "tests"] + SKILLS))
 
     def test_frontmatter_name_and_description(self):
