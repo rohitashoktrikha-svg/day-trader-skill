@@ -646,7 +646,7 @@ class MassiveBackup(unittest.TestCase):
         shutil.rmtree(self.d)
 
     def grouped(self, day, stamp=None):
-        t = ts("%s 16:00" % (stamp or day)) * 1000
+        t = ts("%s 20:00" % (stamp or day)) * 1000
         rows = [{"T": s, "c": m[day], "o": 1, "h": 1, "l": 1, "v": 1, "vw": 1, "n": 1, "t": t}
                 for s, m in self.market.items() if day in m]
         return {"status": "OK", "adjusted": True, "resultsCount": len(rows), "results": rows}
@@ -685,6 +685,17 @@ class MassiveBackup(unittest.TestCase):
         text = self.daily()[1]
         self.assertIn("STALE: skipped 1 chart", text)
         self.assertRegex(text, r"refused 1 chart, for example RKLB: the 2026-12-18 close is .* on Yahoo and .* on Massive")
+
+    def test_a_refusal_says_which_side_lacks_the_close(self):
+        self.key()
+        now = scan.parse_now(self.NOW)
+        del self.market["RKLB"][self.GAP]
+        i = [d for d, _ in scan.daily_closes(self.yahoo["KO"], now)].index(D(2026, 12, 7))
+        self.yahoo["KO"]["c"][i] = None
+        out, rep = scan.massive_backup(self.yahoo, ["RKLB", "KO"], {"2026-12-22": 2}, now)
+        self.assertEqual(rep["refused"], {"RKLB": "no 2026-12-22 close from Massive",
+                                          "KO": "its 2026-12-07 gap is not among the sessions read (3 a scan at most)"})
+        self.assertEqual(out, self.yahoo)
 
     def test_the_gap_missing_on_massive_too(self):
         self.key()

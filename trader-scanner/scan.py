@@ -956,7 +956,9 @@ def massive_backup(data, stale, missing, now_utc):
         gaps = [d for d in needed if d not in have]
         why = ""
         for d in gaps:
-            if sym not in closes.get(d, {}):
+            if d not in closes:
+                why = "its %s gap is not among the sessions read (%d a scan at most)" % (d.isoformat(), MASSIVE_FILL)
+            elif sym not in closes[d]:
                 why = "no %s close from Massive" % d.isoformat()
         for d in check:
             y, m = have.get(d), closes[d].get(sym)

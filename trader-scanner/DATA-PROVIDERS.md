@@ -60,6 +60,10 @@ so Alpaca Basic, the first choice here, is out. What was checked for Massive:
 - Free plan: 5 requests a minute, 2 years of history, end-of-day data.
 - When a day appears: its pages disagree, 8:15 PM ET or after midnight ET. Before
   that the answer is HTTP 403. This project only asks for days before today.
+- Tried live on 2026-12-23: one request returned 12,632 stocks for Dec 22, the day Yahoo
+  lacks. A scan of 5,899 symbols used 5 requests, filled 609 of 627 liquid charts and
+  refused 18. All 103 matches were compared with Yahoo's separate previous close: 101
+  within 0.1 %, the furthest 0.5 % off.
 - Canada: its [support article](https://massive.com/knowledge-base/article/can-i-us-massives-data-if-i-am-not-a-us-citizen)
   says nothing is geographically restricted, and the
   [individual terms](https://massive.com/legal/individuals-terms-of-service) bar only
