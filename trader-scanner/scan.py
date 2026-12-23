@@ -56,6 +56,13 @@ like 10:49:45) is dropped, and a bar counts only once it is complete
 (start + 5 minutes <= the clock). Times are New York (ET). --now pins the
 clock ("2026-10-19 10:15", New York time; ...Z for UTC).
 
+Backup for daily: with ALPACA_API_KEY and ALPACA_SECRET_KEY in the environment
+(paper keys, free plan), a liquid chart with missing Yahoo closes is read again
+from Alpaca (all exchanges, split-adjusted). The two must agree on every session
+they share, within 1 %, and then the WHOLE chart comes from Alpaca: one chart
+never mixes two sources. Each hit says its source. It reads prices only, from
+data.alpaca.markets, never an account or an order. --no-backup turns it off.
+
 Yahoo's endpoints are free, unofficial and can lag. query2 first, query1 on
 a 429 or 5xx, one retry after a pause on a 429. A polite pause between
 requests (--pause). Partial results are reported as partial.
@@ -83,6 +90,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 UA = "Mozilla/5.0 (compatible; day-trader-skill/2.0; +https://github.com/Jakeschincariol/day-trader-skill)"
@@ -97,6 +105,12 @@ BAR_MIN = 5
 MAX_CONFIRM = 200   # stage-2 v8 charts per orb scan, most traded first
 MIN_DAILY_BARS = 30
 SETUP_SESSIONS = 21  # the last close and the 20 before it: what the daily setups compare
+ALPACA_BARS = "https://data.alpaca.markets/v2/stocks/bars"  # prices only: no account, no orders
+ALPACA_KEYS = ("ALPACA_API_KEY", "ALPACA_SECRET_KEY")
+ALPACA_MAX = 100     # symbols a request: about 65 daily bars each, inside one 10,000-bar page
+ALPACA_LAG = 30      # minutes after the close before today's bar counts (the free plan is 15 behind)
+AGREE_PCT = 1.0      # Yahoo and Alpaca closes must be this close, in percent, on every shared session
+AGREE_MIN = 20       # and share at least this many sessions
 DEFAULT_UNIVERSE = "trader/universe.txt"
 NOTE = "A scan is a list of charts that match a rule, not a list of stocks to buy."
 
@@ -613,11 +627,12 @@ def find_setups(closes):
                   "run_pct": run * 100, "range5_pct": rng5 * 100}
 
 
-def scan_daily(data, symbols, now_utc, min_price, min_volume):
+def scan_daily(data, symbols, now_utc, min_price, min_volume, stale=None):
     """Pure. data = {SYM: series}. Returns (hits, counts, last_date).
     A chart with no close for any of the last SETUP_SESSIONS sessions is not scanned:
     its last close is old, or its 20-day levels skip a day. It is counted in
-    counts["stale"], and counts["missing"] says how many charts lack each date."""
+    counts["stale"], and counts["missing"] says how many charts lack each date.
+    Pass a list as `stale` to collect those symbols."""
     hits, dates = [], {}
     counts = {"requested": len(symbols), "fetched": 0, "illiquid": 0, "short": 0, "stale": 0, "scanned": 0,
               "missing": {}}
@@ -643,6 +658,8 @@ def scan_daily(data, symbols, now_utc, min_price, min_volume):
         gaps = [d.isoformat() for d in needed if d not in have]
         if gaps:
             counts["stale"] += 1
+            if stale is not None:
+                stale.append(sym)
             for g in gaps:
                 counts["missing"][g] = counts["missing"].get(g, 0) + 1
             continue
@@ -854,6 +871,168 @@ def fetch_spark(symbols, rng, interval, pause, a=None):
     return data, failed
 
 
+# ---------------------------------------------------------------- Alpaca, the backup for daily closes
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The keys go to data.alpaca.markets and nowhere else."""
+
+    def redirect_request(self, *args, **kw):
+        return None
+
+
+def alpaca_keys():
+    """(key, secret) from the environment, or None when they are not set."""
+    key, secret = (os.environ.get(k, "").strip() for k in ALPACA_KEYS)
+    if not key or not secret:
+        return None
+    if key.upper().startswith("AK"):
+        raise ScanError("%s looks like a LIVE account key. Use a paper key (it starts with PK)" % ALPACA_KEYS[0])
+    return key, secret
+
+
+def alpaca_get(params, keys):
+    """One GET of daily bars -> JSON. Raises ScanError with Alpaca's own message, never the keys."""
+    req = urllib.request.Request(ALPACA_BARS + "?" + urllib.parse.urlencode(params), headers={
+        "User-Agent": UA, "Accept": "application/json", "APCA-API-KEY-ID": keys[0], "APCA-API-SECRET-KEY": keys[1]})
+    for attempt in (0, 1):
+        try:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=30) as r:
+                doc = json.loads(r.read().decode("utf-8", "replace"))
+            if not isinstance(doc, dict):
+                raise ScanError("Alpaca's answer is not the shape this tool knows")
+            return doc
+        except urllib.error.HTTPError as e:
+            try:
+                msg = str(json.loads(e.read().decode("utf-8", "replace")).get("message") or "")
+            except Exception:
+                msg = ""
+            finally:
+                e.close()
+            if e.code == 429 and attempt == 0:
+                SLEEP(BACKOFF)
+                continue
+            if e.code in (401, 403) and not msg:
+                msg = "the keys were refused, or the network blocks the host"
+            raise ScanError("Alpaca answered HTTP %d%s" % (e.code, ": " + msg[:200] if msg else ""))
+        except (urllib.error.URLError, OSError) as e:
+            raise ScanError("could not reach Alpaca: %s" % getattr(e, "reason", e))
+        except ValueError:
+            raise ScanError("Alpaca's answer is not JSON")
+
+
+def alpaca_last_day(now_utc):
+    """The last session whose bar is complete on the free plan (15 minutes behind, and some slack)."""
+    return completed_sessions(now_utc - datetime.timedelta(minutes=ALPACA_LAG), 1)[0]
+
+
+def parse_alpaca(rows, last_day):
+    """Alpaca daily bars -> a series like Yahoo's. Bars after last_day are not complete: dropped."""
+    t, c = [], []
+    for b in rows:
+        utc = datetime.datetime.strptime(b["t"][:19], "%Y-%m-%dT%H:%M:%S")
+        close = b.get("c")
+        if to_eastern(utc).date() <= last_day and isinstance(close, (int, float)) and close > 0:
+            t.append(int((utc - datetime.datetime(1970, 1, 1)).total_seconds()))
+            c.append(close)
+    return {"t": t, "c": c, "o": None, "h": None, "l": None, "v": None, "meta": {}}
+
+
+def fetch_alpaca(symbols, now_utc, keys, pause):
+    """Three months of daily bars, all exchanges. -> ({SYM: series}, {SYM: error})."""
+    last_day = alpaca_last_day(now_utc)
+    midnight = datetime.datetime.combine(last_day + datetime.timedelta(days=1), datetime.time(0))
+    end = min(eastern_to_utc(midnight) - datetime.timedelta(seconds=1), now_utc - datetime.timedelta(minutes=16))
+    base = {"timeframe": "1Day", "adjustment": "split", "feed": "sip", "limit": 10000, "sort": "asc",
+            "start": (last_day - datetime.timedelta(days=95)).isoformat(), "end": end.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    data, failed, first = {}, {}, True
+    for i in range(0, len(symbols), ALPACA_MAX):
+        batch, rows, token = list(symbols[i:i + ALPACA_MAX]), {}, None
+        while batch:
+            if not first and pause:
+                SLEEP(pause)
+            first = False
+            try:
+                doc = alpaca_get(dict(base, symbols=",".join(batch), **({"page_token": token} if token else {})), keys)
+                for sym, bars in (doc.get("bars") or {}).items():
+                    rows.setdefault(sym, []).extend(bars or [])
+                nxt = doc.get("next_page_token")
+                if nxt and nxt == token:
+                    raise ScanError("Alpaca repeated a page")
+                token = nxt
+                if token:
+                    continue
+                for sym in batch:
+                    if rows.get(sym):
+                        data[sym] = parse_alpaca(rows[sym], last_day)
+                    else:
+                        failed[sym] = "no data from Alpaca"
+            except (ScanError, AttributeError, KeyError, TypeError, ValueError) as e:
+                bad = re.search(r"invalid symbol:?\s*\"?([A-Z.]+)", str(e))
+                if bad and bad.group(1) in batch:   # one bad ticker fails the whole request
+                    failed[bad.group(1)] = str(e)
+                    batch.remove(bad.group(1))
+                    rows, token = {}, None
+                    continue
+                why = str(e) if isinstance(e, ScanError) else "Alpaca's answer is not the shape this tool knows"
+                failed.update((sym, why) for sym in batch)   # half a chart is no chart
+            break
+    return data, failed
+
+
+def closes_agree(yahoo, alpaca, now_utc):
+    """"" when both sources tell the same story on the sessions they share, else why not."""
+    y, z = dict(daily_closes(yahoo, now_utc)), dict(daily_closes(alpaca, now_utc))
+    shared = sorted(set(y) & set(z))
+    if len(shared) < AGREE_MIN:
+        return "only %d shared sessions to compare" % len(shared)
+    for d in reversed(shared):
+        if abs(y[d] - z[d]) > z[d] * AGREE_PCT / 100:
+            return "%s close is %s on Yahoo and %s on Alpaca" % (d.isoformat(), money(y[d]), money(z[d]))
+    return ""
+
+
+def alpaca_backup(data, stale, now_utc, pause):
+    """Re-read the stale charts from Alpaca. -> (data with whole charts replaced, report)."""
+    rep = {"source": "alpaca", "asked": len(stale), "used": [], "refused": {}, "off": ""}
+    try:
+        keys = alpaca_keys()
+    except ScanError as e:
+        rep["off"] = str(e)
+        return data, rep
+    if not keys:
+        rep["off"] = "%s and %s are not set" % ALPACA_KEYS
+        return data, rep
+    got, rep["refused"] = fetch_alpaca(stale, now_utc, keys, pause)
+    needed, out = completed_sessions(now_utc, SETUP_SESSIONS), dict(data)
+    for sym in stale:
+        if sym not in got:
+            continue
+        have = dict(daily_closes(got[sym], now_utc))
+        gaps = [d.isoformat() for d in needed if d not in have]
+        why = "Alpaca has no close for %s either" % ", ".join(gaps[-3:]) if gaps else closes_agree(
+            data[sym], got[sym], now_utc)
+        if why:
+            rep["refused"][sym] = why
+            continue
+        out[sym] = dict(got[sym], meta=data[sym].get("meta") or {})  # price and volume floors stay Yahoo's
+        rep["used"].append(sym)
+    return out, rep
+
+
+def backup_lines(rep):
+    """Plain lines on what the backup did."""
+    if rep["off"]:
+        return ["Alpaca backup is off: %s." % rep["off"]]
+    lines = ["Alpaca backup: %s of %s charts with missing Yahoo closes were read whole from Alpaca (all exchanges); "
+             "their other closes agree with Yahoo's within %g%%." % (
+                 "{:,}".format(len(rep["used"])), "{:,}".format(rep["asked"]), AGREE_PCT)] if rep["used"] else []
+    if rep["refused"]:
+        sym = sorted(rep["refused"])[0]
+        lines.append("Alpaca backup could not be used for %s chart%s, for example %s: %s." % (
+            "{:,}".format(len(rep["refused"])), "" if len(rep["refused"]) == 1 else "s", sym, rep["refused"][sym]))
+    return lines
+
+
 def read_symbols(a, offline_syms=None, today=None):
     if a.symbols:
         syms = [s for s in re.split(r"[,\s]+", a.symbols.upper()) if s]
@@ -992,15 +1171,27 @@ def cmd_daily(a):
         progress(a, "Fetching daily closes for %s symbols (%d spark requests)..."
                  % ("{:,}".format(len(symbols)), (len(symbols) + SPARK_MAX - 1) // SPARK_MAX))
         data, failed = fetch_spark(symbols, "3mo", "1d", a.pause, a)
-    hits, counts, last_date = scan_daily(data, symbols, now, a.min_price, a.min_volume)
+    stale, backup = [], None
+    hits, counts, last_date = scan_daily(data, symbols, now, a.min_price, a.min_volume, stale)
+    if stale and not a.offline and not a.no_backup:
+        data, backup = alpaca_backup(data, stale, now, a.pause)
+        if backup["used"]:
+            hits, counts, last_date = scan_daily(data, symbols, now, a.min_price, a.min_volume)
+    used = set(backup["used"]) if backup else set()
+    for h in hits:
+        h["source"] = "alpaca" if h["symbol"] in used else "yahoo"
     nfailed = len(symbols) - counts["fetched"]
     as_of = ("%s close" % last_date.isoformat()) if last_date else None
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "daily",
            "as_of": as_of, "valid_for": next_session(now).isoformat(),
            "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
            "stale": counts["stale"],
-           "source": "yahoo", "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
+           "source": "yahoo+alpaca" if used else "yahoo",
+           "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
            "note": NOTE, "hits": hits}
+    if backup:
+        doc["backup"] = {"source": "alpaca", "asked": backup["asked"], "used": len(used),
+                         "refused": len(backup["refused"]), "note": " ".join(backup_lines(backup))}
     if a.offline:
         doc["offline"] = os.path.basename(a.offline.rstrip("/"))
     refused = ""
@@ -1019,12 +1210,15 @@ def cmd_daily(a):
         return 0 if hits else 1
     if refused:
         print("%s Try again later." % refused)
+        for ln in backup_lines(backup) if backup else []:
+            print(ln)
         if file_status(a.out, today):
             print(file_status(a.out, today))
         return 1
     local = to_eastern(now)
-    print("Daily scan, %s ET, closes through %s (Yahoo spark, daily closes only)." % (
-        local.strftime("%a %Y-%m-%d %H:%M"), last_date.isoformat() if last_date else "nothing"))
+    print("Daily scan, %s ET, closes through %s (Yahoo spark%s, daily closes only)." % (
+        local.strftime("%a %Y-%m-%d %H:%M"), last_date.isoformat() if last_date else "nothing",
+        " and Alpaca" if used else ""))
     print("Fetched %s of %s charts%s. %s passed the liquidity filter ($%s+ and %s+ shares)%s; "
           "%s scanned." % ("{:,}".format(counts["fetched"]), "{:,}".format(len(symbols)),
                            (" (%s failed or had no data)" % "{:,}".format(nfailed)) if nfailed else "",
@@ -1034,6 +1228,8 @@ def cmd_daily(a):
                            "{:,}".format(counts["scanned"])))
     if counts["stale"]:
         print(stale_line(counts))
+    for ln in backup_lines(backup) if backup else []:
+        print(ln)
     if hits:
         per = [(k, sum(1 for h in hits if k in h["setups"])) for k, _ in SETUPS]
         print("%d chart%s matched a setup: %s." % (len(hits), "" if len(hits) == 1 else "s",
@@ -1042,8 +1238,9 @@ def cmd_daily(a):
     else:
         print("No setups.")
     for h in hits[:a.show]:
-        print("  %-6s %10s  RSI %5.1f  %s" % (h["symbol"], money(h["price"]), h["rsi"],
-                                              ", ".join(LABEL[t] for t in h["setups"])))
+        print("  %-6s %10s  RSI %5.1f  %s%s" % (h["symbol"], money(h["price"]), h["rsi"],
+                                                ", ".join(LABEL[t] for t in h["setups"]),
+                                                "  [Alpaca]" if h["source"] == "alpaca" else ""))
     if len(hits) > a.show:
         print("  ... and %d more in the watchlist (--show N for more)." % (len(hits) - a.show))
     if not a.no_write:
@@ -1214,6 +1411,7 @@ def main(argv=None):
 
     p = sub.add_parser("daily", help="pre-market setups from daily closes")
     common(p, 5.0, 1000000)
+    p.add_argument("--no-backup", action="store_true", help="never read missing daily closes from Alpaca")
     p = sub.add_parser("status", help="is the watchlist on disk still current?")
     p.add_argument("--watchlist", default="trader/watchlist.json")
     p.add_argument("--now", help='pretend it is this time ("2026-10-19 10:15" New York, or ...Z)')

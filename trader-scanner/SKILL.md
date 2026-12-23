@@ -39,7 +39,7 @@ python3 "${CLAUDE_SKILL_DIR}/scan.py" status                         # is the wa
 Flags: `--min-price 5` and `--min-volume` (daily 1,000,000, orb 0),
 `--or-minutes 15`, `--max-confirm 200` (orb stage 2),
 `--now "2026-10-19 10:15"` (New York time) to pin the clock, `--offline PATH`
-to read saved Yahoo files, `--no-write`, `--show N`, `--json`. Exit code 0
+to read saved Yahoo files, `--no-backup` (daily), `--no-write`, `--show N`, `--json`. Exit code 0
 when the scan found something, 1 when it found nothing or could not run (the
 reason is one plain line).
 
@@ -48,7 +48,7 @@ reason is one plain line).
 | file | what |
 | --- | --- |
 | `trader/universe.txt` | written by `universe`: one `SYMBOL\|Name` a line, read by `daily` and `orb` |
-| `trader/watchlist.json` | written by `daily` and `orb`: `mode`, `as_of`, `valid_for`, `universe`, `scanned`, `failed`, `stale` (daily), `hits[]`. trader-news and trader-entry read `hits[].symbol` |
+| `trader/watchlist.json` | written by `daily` and `orb`: `mode`, `as_of`, `valid_for`, `universe`, `scanned`, `failed`, `stale` and `backup` (daily), `hits[]`. trader-news and trader-entry read `hits[].symbol` |
 | `trader/config.json` | read by `orb`: `no_entries_after` (default 15:30) |
 
 ## The universe
@@ -104,6 +104,26 @@ close would have called RKLB a breakout the day after it fell 8 %. If every
 chart is stale, or none came back, the scan writes nothing, says what the
 `watchlist.json` on disk is, and exits 1. Say so to the user and try again later.
 
+### The Alpaca backup for missing daily closes
+
+When `ALPACA_API_KEY` and `ALPACA_SECRET_KEY` are in the environment, `daily`
+reads each stale liquid chart again from Alpaca's free plan (all US exchanges,
+split-adjusted, closed sessions only). It uses that chart only when Alpaca has
+every close Yahoo lacks and agrees with Yahoo within 1 % on every session both
+have. Then the whole chart comes from Alpaca: one chart never mixes two sources.
+Otherwise the chart stays refused. Yahoo still decides the price and volume floors.
+
+- Say it to the user: hits from Alpaca end in `[Alpaca]`, and the watchlist has
+  `source` on every hit plus a `backup` count.
+- **Paper keys only.** A key ID that starts with AK (live) is refused. The tool
+  only reads prices from data.alpaca.markets; it has no code for an account or an order.
+- Keys never go in the chat, `trader/config.json` or the repository. In a Claude
+  Code cloud session the user saves them as network secrets for
+  `data.alpaca.markets` (headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`); the
+  two variables then hold any placeholder, such as `network-secret`.
+- `orb` has no backup: Alpaca's free all-exchange data is 15 minutes late.
+- `--no-backup` turns it off.
+
 ## Old watchlists are refused
 
 Every watchlist says which session it is for (`valid_for`): a daily scan before
@@ -158,7 +178,7 @@ are in the calendar.
 - Partial results are said as partial: "Fetched 4,980 of 5,259 charts (279
   failed or had no data)". Never round a partial scan up to "the whole market".
 - Other price data providers, free and paid, are compared in
-  `DATA-PROVIDERS.md` in this folder. None is connected.
+  `DATA-PROVIDERS.md` in this folder. Only Alpaca's free plan is used, as above.
 - NYSE holidays and early closes for 2026 and 2027 (nyse.com, read 2026-10-13).
 
 ## Steps

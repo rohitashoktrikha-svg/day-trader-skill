@@ -1,7 +1,7 @@
 # US stock price data: alternatives to Yahoo Finance
 
-Compared on 2026-12-23. **No provider has been added** and nothing was bought.
-This is the comparison to decide from.
+Compared on 2026-12-23. **Only Alpaca Basic has been added** (free, a backup for
+missing daily closes, see SKILL.md) and nothing was bought.
 
 How far to trust it: the Yahoo rows were measured by this project. The other
 numbers come from search results that quote each provider's own pages, linked
@@ -50,8 +50,8 @@ scan needs all-exchange 5-minute bars minutes after they close.
 | Daily closes, whole universe | Alpaca Basic: many symbols a request, all exchanges, fine once 15 minutes old. Massive Basic: one call returns a whole market day | Tiingo Starter (500 symbols), Alpha Vantage (25 calls), Finnhub (no bars), Twelve Data Basic (800 credits) |
 | Opening-range breakouts, live | none. Yahoo stays, or pay | free live feeds are IEX only; Alpaca Basic's full data is 15 minutes late |
 
-**Recommendation:** first, Alpaca Basic as a second source for *daily* bars,
-used when Yahoo has a gap and to cross-check its closes. The project already
+**Added:** Alpaca Basic as a second source for *daily* bars, used when Yahoo
+has a gap and checked against the closes Yahoo does have. The project already
 uses Alpaca for paper trading, it costs nothing, and it covers the exact gap
 seen on Dec 22. If live opening-range scans from an official feed are wanted
 later, Alpaca Algo Trader Plus at $99 a month is the cheapest plan here whose
@@ -59,7 +59,7 @@ own docs state live data from all US exchanges. Tiingo also offers a consolidate
 feed (price not found), and the cheaper "stated as live" plans do not say which
 exchanges they cover: ask before paying.
 
-Before adding any provider:
+Before adding another provider:
 
 1. Open its pricing and terms pages. Confirm the numbers above and that personal use is allowed.
 2. Keep keys in environment variables, never in `trader/config.json` or the chat.

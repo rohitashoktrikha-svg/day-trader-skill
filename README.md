@@ -192,7 +192,9 @@ the stop price.
 
 **The data is free and unofficial.** Yahoo Finance's chart endpoint is not an
 official API: it can lag, change or rate-limit you. The scanner and the entry
-timer read 1-minute or 5-minute bars, not every tick. Check anything that
+timer read 1-minute or 5-minute bars, not every tick. With free Alpaca paper
+keys in the environment, the daily scan reads charts with missing Yahoo closes
+from Alpaca instead, and says so. Check anything that
 matters against your broker before you act on it.
 
 **Day-trading rules.** FINRA removed the $25,000 pattern-day-trader minimum

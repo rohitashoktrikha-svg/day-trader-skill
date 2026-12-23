@@ -51,17 +51,20 @@ class Repo(unittest.TestCase):
             for must in ("**Verified facts**", "**AI interpretation**"):
                 self.assertIn(must, text, s)
 
-    def test_data_provider_notes_add_no_provider(self):
+    def test_the_only_added_provider_is_alpaca_prices(self):
         with open(os.path.join(ROOT, "trader-scanner", "DATA-PROVIDERS.md"), encoding="utf-8") as fh:
             text = fh.read()
-        for must in ("Coverage", "Latency", "Limits", "Cost", "No provider has been added"):
+        for must in ("Coverage", "Latency", "Limits", "Cost", "Only Alpaca Basic has been added"):
             self.assertIn(must, text)
         for s in SKILLS:
             for f in os.listdir(os.path.join(ROOT, s)):
                 if f.endswith(".py"):
                     with open(os.path.join(ROOT, s, f), encoding="utf-8") as fh:
                         src = fh.read()
-                    for host in ("data.alpaca.markets", "api.massive.com", "api.polygon.io", "api.tiingo.com",
+                    # prices only, in one tool, and never a trading host
+                    self.assertEqual("data.alpaca.markets" in src, f == "scan.py", f)
+                    self.assertNotRegex(src, r"(?<!data)\.alpaca\.markets|//(paper-)?api\.alpaca", f)
+                    for host in ("api.massive.com", "api.polygon.io", "api.tiingo.com",
                                  "api.twelvedata.com", "hist.databento.com"):
                         self.assertNotIn(host, src, f)
 
