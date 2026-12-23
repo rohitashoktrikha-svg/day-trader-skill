@@ -18,6 +18,7 @@ DAILY = os.path.join(SDIR, "daily-spark-2026-10-19.json")    # 19 real daily cha
 LIVE = os.path.join(SDIR, "spark-3mo-live-2026-10-20.json")  # a real 20-symbol spark answer
 SYMDIR = os.path.join(SDIR, "symdir")                        # trimmed Nasdaq Trader files of Oct 19
 SPARK5 = os.path.join(SDIR, "spark-5m-live-2026-10-20-1001.json")  # real, fetched 10:01:47 AM ET Oct 20
+NULLCLOSE = os.path.join(SDIR, "spark-null-close-live-2026-12-23.json")  # real: Yahoo's Dec 22 closes are missing
 TSLA5 = os.path.join(SDIR, "TSLA-5m-live-2026-10-20-1001.json")    # real v8, fetched with it
 DT = datetime.datetime
 D = datetime.date
@@ -513,6 +514,105 @@ class LiveFiveMinute(unittest.TestCase):
         self.assertEqual(len(hits_all), 42)
         for h in hits:
             self.assertIn(h, hits_all)
+
+
+class Current(unittest.TestCase):
+    """Old watchlists and earlier scans are never taken for current data."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.wl = os.path.join(self.d, "watchlist.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def write(self, doc):
+        with open(self.wl, "w") as fh:
+            json.dump(doc, fh)
+
+    def test_the_live_null_close_is_refused(self):
+        self.write({"created_by": "trader-scanner", "created_at": "2026-12-22T14:00:00Z", "mode": "daily",
+                    "as_of": "2026-12-21 close", "valid_for": "2026-12-22", "hits": [{"symbol": "RKLB"}]})
+        with open(self.wl) as fh:
+            before = fh.read()
+        code, text, _ = run(["daily", "--offline", NULLCLOSE, "--now", "2026-12-23 14:00", "--out", self.wl])
+        self.assertEqual(code, 1)
+        self.assertIn("STALE: skipped 2 charts with missing daily closes (2026-12-22: 2)", text)
+        self.assertIn("watchlist.json is OUTDATED: it was made for 2026-12-22, and today is 2026-12-23", text)
+        self.assertNotIn("breakout", text)
+        with open(self.wl) as fh:
+            self.assertEqual(fh.read(), before)
+
+    def test_next_session(self):
+        def nxt(now):
+            return scan.next_session(scan.parse_now(now))
+        self.assertEqual(nxt("2026-10-19 08:00"), D(2026, 10, 19))
+        self.assertEqual(nxt("2026-10-19 16:00"), D(2026, 10, 20))
+        self.assertEqual(nxt("2026-10-16 18:00"), D(2026, 10, 19))   # Friday evening is for Monday
+        self.assertEqual(nxt("2026-12-24 13:00"), D(2026, 12, 28))   # early close, Christmas, weekend
+
+    def test_watchlist_problem(self):
+        def why(day, **doc):
+            return scan.watchlist_problem(dict({"created_by": "trader-scanner"}, **doc), day)
+        new = {"created_at": "2026-10-16T22:00:00Z", "valid_for": "2026-10-19", "mode": "daily"}
+        for day in (16, 18, 19):
+            self.assertIsNone(why(D(2026, 10, day), **new))
+        self.assertIn("made for 2026-10-19", why(D(2026, 10, 20), **new))
+        self.assertIn("after 2026-10-15", why(D(2026, 10, 15), **new))
+        # files from before valid_for existed: the scan's own day only
+        orb = {"created_at": "2026-10-19T14:15:00Z", "mode": "orb", "as_of": "2026-10-19 10:15 ET"}
+        self.assertIsNone(why(D(2026, 10, 19), **orb))
+        self.assertIsNotNone(why(D(2026, 10, 20), **orb))
+        self.assertIsNotNone(why(D(2026, 10, 20), created_at="2026-10-19T12:00:00Z", mode="daily", as_of="2026-10-16 close"))
+        # an old day replayed now: created today, but for the old session
+        self.assertIsNotNone(why(D(2026, 12, 23), **dict(orb, created_at="2026-12-23T18:00:00Z")))
+        self.assertIn("does not say", why(D(2026, 10, 19)))
+        self.assertIn("does not say", why(D(2026, 10, 19), valid_for="soon"))
+        self.assertIsNone(scan.watchlist_problem({"hits": ["TSLA"]}, D(2026, 10, 19)))   # a hand-made list
+        self.assertIsNone(scan.watchlist_problem(["TSLA"], D(2026, 10, 19)))
+
+    def test_scans_say_their_session_and_old_ones_are_refused_as_input(self):
+        code, _, _ = run(["daily", "--offline", DAILY, "--now", "2026-10-19 09:00", "--min-volume", "0", "--out", self.wl])
+        self.assertEqual(code, 0)
+        with open(self.wl) as fh:
+            self.assertEqual(json.load(fh)["valid_for"], "2026-10-19")
+        code, text, _ = run(["status", "--watchlist", self.wl, "--now", "2026-10-19 12:00"])
+        self.assertEqual(code, 0)
+        self.assertIn("CURRENT", text)
+        self.assertIn("data as of 2026-10-16 close", text)
+        code, text, _ = run(["status", "--watchlist", self.wl, "--now", "2026-10-20 08:00"])
+        self.assertEqual(code, 1)
+        self.assertIn("OUTDATED", text)
+        code, text, err = run(["daily", "--offline", DAILY, "--watchlist", self.wl, "--now", "2026-10-20 09:00", "--no-write"])
+        self.assertEqual((code, text), (1, ""))
+        self.assertIn("OUTDATED", err)
+        run(["orb", "--offline", WALL, "--now", "2026-10-19 10:15", "--out", self.wl])
+        with open(self.wl) as fh:
+            doc = json.load(fh)
+        self.assertEqual((doc["mode"], doc["valid_for"]), ("orb", "2026-10-19"))
+        self.assertEqual(run(["status", "--watchlist", os.path.join(self.d, "none.json")])[0], 1)
+
+    def test_no_data_never_writes_an_empty_watchlist(self):
+        self.write({"created_by": "trader-scanner", "created_at": "2026-10-16T12:00:00Z", "valid_for": "2026-10-16", "hits": []})
+        old = scan.yahoo_get, scan.SLEEP
+
+        def down(path):
+            raise scan.ScanError("Yahoo answered HTTP 429")
+        scan.yahoo_get, scan.SLEEP = down, (lambda s: None)
+        try:
+            code, text, _ = run(["daily", "--symbols", "KO,TSLA", "--out", self.wl, "--json"])
+        finally:
+            scan.yahoo_get, scan.SLEEP = old
+        self.assertEqual(code, 1)
+        doc = json.loads(text)
+        self.assertIn("NO DATA: none of the 2 charts came back", doc["error"])
+        self.assertIn("OUTDATED", doc["watchlist_on_disk"])
+        # the feed stops before the cutoff: every chart lacks the last bars
+        code, text, _ = run(["orb", "--offline", SPARK5, "--now", "2026-10-20 11:30", "--out", self.wl])
+        self.assertEqual(code, 1)
+        self.assertIn("NO CURRENT DATA", text)
+        with open(self.wl) as fh:
+            self.assertEqual(json.load(fh)["valid_for"], "2026-10-16")
 
 
 class Cli(unittest.TestCase):

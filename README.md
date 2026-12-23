@@ -120,6 +120,16 @@ An example, the trade in the reel: Tesla, Monday October 19 2026, real data.
 9. **`/trader-alerts`** rings on the stop, the target and at 3:55 PM to
    flatten whatever is still open.
 
+## What is a fact, and what is not
+
+The news monitor and the earnings analyst label every line. A **fact** is a
+filing, a filed number, a quoted sentence or an exchange halt, with its link. A
+headline is **reported**, not verified. Tags, flags and readings are
+**interpretation** by simple rules, or by Claude, and can be wrong.
+
+Old data is refused, not reused: a watchlist is good only for the session it
+was made for, and a scan with missing prices writes nothing.
+
 ## The tools
 
 All standard-library Python. The data tools read public endpoints and are
@@ -128,8 +138,9 @@ polite about it.
 ```bash
 python3 trader-scanner/scan.py universe                                # ~5,900 US stocks, Nasdaq Trader
 python3 trader-scanner/scan.py daily                                   # pre-market setups, whole universe
+python3 trader-scanner/scan.py status                                  # is the watchlist still current?
 python3 trader-scanner/scan.py orb --at 10:15                          # opening-range breakouts so far
-python3 trader-news/news.py --tickers TSLA --hours 12                  # headlines, 8-Ks, today's move
+python3 trader-news/news.py --tickers TSLA --hours 12                  # headlines, halts, SEC filings, today's move
 python3 trader-entry/entry.py check TSLA --setup orb                   # waiting / triggered / expired
 python3 trader-entry/entry.py watch TSLA --every 30                    # bar by bar until it triggers
 python3 trader-exit/exit.py plan --stop or-mid --target 1R --write     # -> trader/plan.json
@@ -199,7 +210,7 @@ wash sales likely. Nothing here is tax advice.
 ## Files
 
 ```
-trader-scanner/     SKILL.md, scan.py
+trader-scanner/     SKILL.md, scan.py, DATA-PROVIDERS.md
 trader-news/        SKILL.md, news.py
 trader-entry/       SKILL.md, entry.py
 trader-exit/        SKILL.md, exit.py

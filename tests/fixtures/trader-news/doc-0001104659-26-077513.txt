@@ -1,0 +1,634 @@
+<DOCUMENT>
+<TYPE>8-K
+<SEQUENCE>1
+<FILENAME>tm2618471d2_8k.htm
+<DESCRIPTION>FORM 8-K
+<TEXT>
+<XBRL>
+<?xml version='1.0' encoding='ASCII'?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xs="http://www.w3.org/2001/XMLSchema-instance" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:xbrldt="http://xbrl.org/2005/xbrldt" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL" xmlns:ixt="http://www.xbrl.org/inlineXBRL/transformation/2015-02-26" xmlns:ixt-sec="http://www.sec.gov/inlineXBRL/transformation/2015-08-31" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:dei="http://xbrl.sec.gov/dei/2025" xmlns:us-gaap="http://fasb.org/us-gaap/2025" xmlns:us-roles="http://fasb.org/us-roles/2025" xmlns:country="http://xbrl.sec.gov/country/2025" xmlns:srt="http://fasb.org/srt/2025" xmlns:amch="http://amctheatres.com/20260624">
+<head>
+     <title></title>
+<meta http-equiv="Content-Type" content="text/html"/>
+</head>
+<!-- Field: Set; Name: xdx; ID: xdx_02E_US%2DGAAP%2D2025 -->
+<!-- Field: Set; Name: xdx; ID: xdx_03F_amch_amctheatres.com_20260624 -->
+<!-- Field: Set; Name: xdx; ID: xdx_04E_20260624_20260624 -->
+<!-- Field: Set; Name: xdx; ID: xdx_059_edei%2D%2DAmendmentFlag_false -->
+<!-- Field: Set; Name: xdx; ID: xdx_05D_edei%2D%2DEntityCentralIndexKey_0001411579 -->
+<!-- Field: Set; Name: xdx; ID: xdx_06B_USD_1_iso4217%2D%2DUSD -->
+<!-- Field: Set; Name: xdx; ID: xdx_062_Shares_2_xbrli%2D%2Dshares -->
+<!-- Field: Set; Name: xdx; ID: xdx_06D_USDPShares_3_iso4217%2D%2DUSD_xbrli%2D%2Dshares -->
+<body>
+<div>
+
+</div>
+
+
+<p>&#160;</p>
+
+<!-- Field: Rule-Page --><div><div>&#160;</div></div><!-- Field: /Rule-Page -->
+
+<p></p>
+
+<p>&#160;</p>
+
+<p><span><b>UNITED STATES</b></span></p>
+
+<p><span><b>SECURITIES AND
+EXCHANGE COMMISSION</b></span></p>
+
+<p><span><b>Washington, D.C.&#160;
+20549</b></span></p>
+
+<p>&#160;</p>
+
+<p><b>FORM&#160;<span id="xdx_907_edei--DocumentType_c20260624__20260624_zUGOmMxQiwIi"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000009" name="dei:DocumentType">8-K</ix:nonNumeric></span></b></p>
+
+<p>&#160;</p>
+
+<p><b>CURRENT REPORT</b></p>
+
+<p><b>Pursuant to Section&#160;13 or 15(d)&#160;of
+the Securities Exchange Act of 1934</b></p>
+
+<p>&#160;</p>
+
+<p>Date of Report (Date of earliest event
+reported): <b><span id="xdx_905_edei--DocumentPeriodEndDate_c20260624__20260624_zg9n6CkQmCA9"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt:datemonthdayyearen" id="Fact000010" name="dei:DocumentPeriodEndDate">June 24, 2026</ix:nonNumeric></span></b></p>
+
+<p>&#160;</p>
+
+<p><b><span id="xdx_900_edei--EntityRegistrantName_c20260624__20260624_zFTQPjrlsiCl"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000011" name="dei:EntityRegistrantName">AMC
+ENTERTAINMENT HOLDINGS, INC.</ix:nonNumeric></span></b><b></b></p>
+
+<p>(Exact Name of Registrant as Specified in Charter)</p>
+
+<p>&#160;</p>
+
+<table cellspacing="0" cellpadding="0">
+<tr>
+    <td><span><b><span id="xdx_906_edei--EntityIncorporationStateCountryCode_c20260624__20260624_zhhUhqR1dWpg"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt-sec:stateprovnameen" id="Fact000012" name="dei:EntityIncorporationStateCountryCode">Delaware</ix:nonNumeric></span></b></span></td>
+    <td>&#160;</td>
+    <td><span><b><span id="xdx_904_edei--EntityFileNumber_c20260624__20260624_zgHwJYcizLy3"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000013" name="dei:EntityFileNumber">001-33892</ix:nonNumeric></span></b></span></td>
+    <td>&#160;</td>
+    <td><span><b><span id="xdx_908_edei--EntityTaxIdentificationNumber_c20260624__20260624_z3DaFnVUxXdl"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000014" name="dei:EntityTaxIdentificationNumber">26-0303916</ix:nonNumeric></span></b></span></td></tr>
+<tr>
+    <td><span>(State
+    or Other Jurisdiction of</span></td>
+    <td><b>&#160;</b></td>
+    <td><span>(Commission
+    File Number)</span></td>
+    <td><b>&#160;</b></td>
+    <td><span>(I.R.S. Employer Identification</span></td></tr>
+<tr>
+    <td><span>Incorporation)</span></td>
+    <td><b>&#160;</b></td>
+    <td><b>&#160;</b></td>
+    <td><b>&#160;</b></td>
+    <td><span>Number)</span></td></tr>
+</table>
+<p>&#160;</p>
+
+<p><b><span id="xdx_90B_edei--EntityAddressAddressLine1_c20260624__20260624_zaNgN3ZYFRc1"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000015" name="dei:EntityAddressAddressLine1">One AMC Way</ix:nonNumeric></span></b></p>
+
+<p><b><span id="xdx_90D_edei--EntityAddressAddressLine2_c20260624__20260624_znRL9cdwccDg"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000016" name="dei:EntityAddressAddressLine2">11500 Ash Street</ix:nonNumeric></span>, <span id="xdx_908_edei--EntityAddressCityOrTown_c20260624__20260624_z8rFj9E1XUkh"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000017" name="dei:EntityAddressCityOrTown">Leawood</ix:nonNumeric></span>, <span id="xdx_908_edei--EntityAddressStateOrProvince_c20260624__20260624_z2FbARytL466"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000018" name="dei:EntityAddressStateOrProvince">KS</ix:nonNumeric></span> <span id="xdx_90F_edei--EntityAddressPostalZipCode_c20260624__20260624_zSOd1dBpp1jc"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000019" name="dei:EntityAddressPostalZipCode">66211</ix:nonNumeric></span></b></p>
+
+<p>(Address of Principal Executive Offices, including
+Zip Code)</p>
+
+<p><b>&#160;</b></p>
+
+
+
+<p><b>(<span id="xdx_904_edei--CityAreaCode_c20260624__20260624_zXBremqcl4w3"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000020" name="dei:CityAreaCode">913</ix:nonNumeric></span></b><b>)
+<span id="xdx_904_edei--LocalPhoneNumber_c20260624__20260624_z2dc9V52QGs1"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000021" name="dei:LocalPhoneNumber">213-2000</ix:nonNumeric></span></b></p>
+
+<p>(Registrant&#8217;s Telephone Number, including
+Area Code)</p>
+
+<p>&#160;</p>
+
+<p>Check the appropriate box below if the Form&#160;8-K filing
+is intended to simultaneously satisfy the filing obligation of the registrant under any of the following provisions:</p>
+
+<p>&#160;</p>
+
+<p><span><span id="xdx_90A_edei--WrittenCommunications_c20260624__20260624_zARU0HxQEy8c"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt:booleanfalse" id="Fact000022" name="dei:WrittenCommunications">&#168;</ix:nonNumeric></span></span><span>
+Written communications pursuant to Rule&#160;425 under the Securities Act (17 CFR 230.425)</span></p>
+
+<p>&#160;</p>
+
+<p><span><span id="xdx_902_edei--SolicitingMaterial_c20260624__20260624_z01O5Z3m1bqb"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt:booleanfalse" id="Fact000023" name="dei:SolicitingMaterial">&#168;</ix:nonNumeric></span></span><span>
+Soliciting material pursuant to Rule&#160;14a-12 under the Exchange Act (17 CFR 240.14a-12)</span></p>
+
+<p>&#160;</p>
+
+<p><span><span id="xdx_900_edei--PreCommencementTenderOffer_c20260624__20260624_zZ9n8q2Fxrjh"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt:booleanfalse" id="Fact000024" name="dei:PreCommencementTenderOffer">&#168;</ix:nonNumeric></span></span><span>
+Pre-commencement communications pursuant to Rule&#160;14d-2(b)&#160;under the Exchange Act (17 CFR 240.14d-2(b))</span></p>
+
+<p>&#160;</p>
+
+<p><span id="xdx_907_edei--PreCommencementIssuerTenderOffer_c20260624__20260624_ztywG1zPfbx2"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt:booleanfalse" id="Fact000025" name="dei:PreCommencementIssuerTenderOffer">&#168;</ix:nonNumeric></span>
+<span>Pre-commencement communications pursuant to Rule&#160;13e-4(c)&#160;under
+the Exchange Act (17 CFR 240.13e-4(c))</span></p>
+
+<p>&#160;</p>
+
+<p>Securities registered pursuant to Section 12(b) of the Act:</p>
+
+<p>&#160;</p>
+
+<table cellspacing="0" cellpadding="0">
+<tr>
+    <td><span><b>Title
+    of each class</b></span></td>
+    <td><b>&#160;</b></td>
+    <td><span><b>Trading
+Symbol</b></span></td>
+    <td><b>&#160;</b></td>
+    <td><span><b>Name
+    of each exchange on which registered</b></span></td></tr>
+<tr>
+    <td><span><span id="xdx_90B_edei--Security12bTitle_c20260624__20260624_zSEUfcjFOdS2"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000026" name="dei:Security12bTitle">Class A common stock</ix:nonNumeric></span></span></td>
+    <td>&#160;</td>
+    <td><span><span id="xdx_90C_edei--TradingSymbol_c20260624__20260624_zV9rs92JR8Xf"><ix:nonNumeric contextRef="AsOf2026-06-24" id="Fact000027" name="dei:TradingSymbol">AMC</ix:nonNumeric></span></span></td>
+    <td>&#160;</td>
+    <td><span><span id="xdx_909_edei--SecurityExchangeName_c20260624__20260624_z7fSYTkiJEE3"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt-sec:exchnameen" id="Fact000028" name="dei:SecurityExchangeName">New York Stock Exchange</ix:nonNumeric></span></span></td></tr>
+</table>
+<p>&#160;</p>
+
+<p>Indicate by check mark whether the registrant
+is an emerging growth company as defined in Rule&#160;405 of the Securities Act of 1933 <span>(&#167;230.405
+of this chapter) or Rule 12b-2 of the Securities Exchange Act of 1934 (&#167;240.12b-2 of this chapter).</span></p>
+
+<p>&#160;</p>
+
+<p><span>Emerging
+growth company&#160; </span><span><span id="xdx_90C_edei--EntityEmergingGrowthCompany_c20260624__20260624_zRLGWkuaiKf4"><ix:nonNumeric contextRef="AsOf2026-06-24" format="ixt:booleanfalse" id="Fact000029" name="dei:EntityEmergingGrowthCompany">&#168;</ix:nonNumeric></span></span></p>
+
+<p>&#160;</p>
+
+<p><span>If
+an emerging growth company, indicate by check mark if the registrant has elected not to use the extended transition period for&#160;complying
+with any new or revised financial </span><span>accounting
+standards provided pursuant to Section&#160;13(a) of the Exchange Act. &#160;</span><span><span>&#168;</span></span></p>
+
+
+<p>&#160;</p>
+
+<p></p>
+
+<!-- Field: Rule-Page --><div><div>&#160;</div></div><!-- Field: /Rule-Page -->
+
+<p>&#160;</p>
+
+<p></p>
+
+<!-- Field: Page; Sequence: 1 -->
+    <div><p>&#160;</p></div>
+    <div><p>&#160;</p></div>
+    <!-- Field: /Page -->
+
+<p>&#160;&#160;</p>
+
+<table cellpadding="0" cellspacing="0"><tr>
+<td/><td>Item 2.04</td><td>Triggering Events That Accelerate or Increase a Direct Financial Obligation or an Obligation under an
+Off-Balance Sheet Arrangement.</td></tr></table>
+
+<p>&#160;</p>
+
+<p>The disclosure set forth in Item 8.01 of this
+Current Report on Form 8-K under the heading &#8220;Redemption of Senior Subordinated Notes&#8221; is incorporated herein by reference.</p>
+
+<p>&#160;</p>
+
+<table cellpadding="0" cellspacing="0"><tr>
+<td/><td>Item 7.01</td><td>Regulation FD Disclosure.</td></tr></table>
+
+<p>&#160;</p>
+
+<p>On June 25, 2026, AMC Entertainment Holdings, Inc. (the &#8220;Company&#8221;)
+issued a press release announcing that it had completed its previously disclosed registered direct offering (the &#8220;Offering&#8221;).
+The full text of the press release is incorporated by reference as Exhibit 99.1 to this Current Report on Form 8-K.</p>
+
+<p>&#160;</p>
+
+<p>The information included in Exhibit 99.1 is being furnished pursuant
+to Item 7.01 of Form 8-K, and, as a result, such information shall not be deemed &#8220;filed&#8221; for purposes of Section 18 of the
+Exchange Act, or otherwise subject to the liabilities of that Section, nor shall such information be deemed incorporated by reference
+in any filing under the Securities Act, or the Exchange Act, except as shall be expressly set forth by specific reference in such a filing.</p>
+
+<p>&#160;</p>
+
+<table cellpadding="0" cellspacing="0"><tr>
+<td/><td>Item 8.01</td><td>Other Events.</td></tr></table>
+
+<p>&#160;</p>
+
+<p><i>Redemption of Senior Subordinated Notes</i></p>
+
+<p>&#160;</p>
+
+<p>Concurrently with the completion of the
+Offering, on June 24, 2026, the Company delivered a notice of full redemption (the &#8220;Notice&#8221;) to holders of its
+$125,471,000 aggregate principal amount of 6.125% Senior Subordinated Notes due 2027 (the &#8220;Senior Subordinated Notes&#8221;)
+to redeem the Senior Subordinated Notes in full at a redemption price equal to 100.000% of the principal amount of the Senior
+Subordinated Notes, plus accrued and unpaid interest, if any, to the applicable redemption date (the &#8220;Redemption&#8221;).</p>
+
+<p>&#160;</p>
+
+<p>This Current Report on Form&#160;8-K does not
+constitute a notice of redemption of the Senior Subordinated Notes. Information concerning the terms and conditions of the Redemption
+is described in the Notice distributed to holders of the Senior Subordinated Notes by the trustee under the indenture governing the Senior
+Subordinated Notes.</p>
+
+<p>&#160;</p>
+
+<p></p>
+
+<!-- Field: Page; Sequence: 2; Options: NewSection; Value: 2 -->
+    <div><p><!-- Field: Sequence; Type: Arabic; Name: PageNo -->2<!-- Field: /Sequence --></p></div>
+    <div><p>&#160;</p></div>
+    <!-- Field: /Page -->
+
+<p>&#160;</p>
+
+<p><b>Forward-Looking Statements</b></p>
+
+<p>&#160;</p>
+
+<p>This Current Report on Form 8-K includes &#8220;forward-looking
+statements&#8221; within the meaning of the federal securities laws, including the safe harbor provisions of the Private Securities Litigation
+Reform Act of 1995. In many cases, these forward-looking statements may be identified by the use of words such as &#8220;will,&#8221;
+&#8220;may,&#8221; &#8220;could,&#8221; &#8220;would,&#8221; &#8220;should,&#8221; &#8220;believes,&#8221; &#8220;expects,&#8221; &#8220;anticipates,&#8221;
+&#8220;estimates,&#8221; &#8220;intends,&#8221; &#8220;indicates,&#8221; &#8220;projects,&#8221; &#8220;goals,&#8221; &#8220;objectives,&#8221;
+&#8220;targets,&#8221; &#8220;predicts,&#8221; &#8220;plans,&#8221; &#8220;seeks,&#8221; and variations of these words and similar expressions.
+Examples of forward-looking statements include statements the Company makes regarding impacts of the industry box office in North America
+and European industry attendance, the Company&#8217;s expected revenue, net loss, capital expenditures, diluted loss per share, Adjusted
+EBITDA and estimated cash and cash equivalents, the potential for sustained growth, the Company&#8217;s cash generation potential, the
+potential for further debt equitization, the ability to achieve the Company&#8217;s AMC Go Plan, the Company&#8217;s financial runway
+and the continued box office recovery as well as the future box office outlook, including with respect to the full year 2026, the use
+of proceeds from the Offering, changing market dynamics, capitalizing on opportunities to further strengthen AMC&#8217;s balance sheet
+and the Redemption. Any forward-looking statement speaks only as of the date on which it is made. These forward-looking statements may
+include, among other things, statements related to AMC&#8217;s current expectations regarding the performance of its business, financial
+results, liquidity and capital resources and are based on information available at the time the statements are made and/or management&#8217;s
+good faith belief as of that time with respect to future events, and are subject to risks, trends, uncertainties and other facts that
+could cause actual performance or results to differ materially from those expressed in or suggested by the forward-looking statements.
+These risks, trends, uncertainties and facts include, but are not limited to: the sufficiency of AMC&#8217;s existing cash and cash equivalents
+and available borrowing capacity; AMC&#8217;s ability to obtain additional liquidity, which if not realized or insufficient to generate
+the material amounts of additional liquidity that will be required unless it is able to achieve more normalized levels of operating revenues,
+likely would result with AMC seeking an in-court or out-of-court restructuring of its liabilities; the effectiveness of the refinancing
+transactions completed in the third quarter of 2025 and the ability to further equitize existing debt; increased use of alternative film
+delivery methods or other forms of entertainment; the continued recovery of the North American and international box office; AMC&#8217;s
+significant indebtedness, including its ability to meet its covenants and limitations on AMC's ability to take advantage of certain business
+opportunities imposed by such covenants; shrinking exclusive theatrical release windows; the seasonality of AMC&#8217;s revenue and working
+capital; intense competition in the geographic areas in which AMC operates; risks relating to impairment losses, including with respect
+to goodwill and other intangibles, and theatre and other closure charges; motion picture production, promotion, marketing, and performance
+including labor stoppages affecting the production, supply and release schedule of theatrical motion picture content and choice of distributors
+to release fewer feature-length films as a result of the additional financial burden imposed by tariffs; the use of artificial intelligence
+(&#8220;AI&#8221;) technology in the filmmaking process and audience acceptance of movies made utilizing AI technology; general and international
+economic, political, regulatory and other risks, including but not limited to rising interest rates; AMC&#8217;s lack of control over
+distributors of films; limitations on the availability of capital, including on the authorized number of Common Stock; dilution of voting
+power caused by recent sales of Common Stock and through the issuance of Common Stock underlying Muvico, LLC&#8217;s exchangeable notes
+and the issuance of preferred stock; AMC&#8217;s ability to achieve expected synergies, benefits and performance from its strategic initiatives;
+AMC&#8217;s ability to refinance its indebtedness on favorable terms; AMC&#8217;s ability to optimize its theatre circuit; AMC&#8217;s
+ability to recognize interest deduction carryforwards, net operating loss carryforwards, and other tax attributes to reduce future tax
+liability; supply chain disruptions, labor shortages, increased cost and inflation; and other factors discussed in the reports AMC has
+filed with the SEC. Should one or more of these risks, trends, uncertainties, or facts materialize, or should underlying assumptions prove
+incorrect, actual results may vary materially from those indicated or anticipated by the forward-looking statements contained herein.
+Accordingly, the Company cautions you against relying on forward-looking statements, which speak only as of the date they are made.</p>
+
+<p>&#160;</p>
+
+<table cellpadding="0" cellspacing="0"><tr>
+<td/><td>Item 9.01</td><td>Financial Statements and Exhibits.</td></tr></table>
+
+<p>&#160;</p>
+
+<p>(d)&#160;<i>Exhibits</i></p>
+
+<p>&#160;</p>
+
+<table cellspacing="0" cellpadding="0">
+  <tr>
+    <td><span><b>Exhibit<br/>
+No.</b></span></td>
+    <td>&#160;</td>
+    <td><span><b>Description of Exhibit</b></span></td></tr>
+  <tr>
+    <td><a href="tm2618471d2_ex99-1.htm"><span>99.1</span></a></td>
+    <td>&#160;</td>
+    <td><a href="tm2618471d2_ex99-1.htm"><span>Press Release, dated June 25, 2026.</span></a></td></tr>
+  <tr>
+    <td><span>104</span></td>
+    <td>&#160;</td>
+    <td><span>Cover Page Interactive Data File (embedded within the Inline XBRL document).</span></td></tr>
+  </table>
+
+<p>&#160;</p>
+
+<p></p>
+
+<!-- Field: Page; Sequence: 3; Value: 2 -->
+    <div><p><!-- Field: Sequence; Type: Arabic; Name: PageNo -->3<!-- Field: /Sequence --></p></div>
+    <div><p>&#160;</p></div>
+    <!-- Field: /Page -->
+
+<p>&#160;</p>
+
+<p><b>SIGNATURES</b></p>
+
+<p>&#160;</p>
+
+<p>Pursuant to the requirements of the Securities
+Exchange Act of 1934, as amended, the registrant has duly caused this report to be signed on its behalf by the undersigned hereunto duly
+authorized.</p>
+
+<p>&#160;</p>
+
+<table cellspacing="0" cellpadding="0">
+  <tr>
+    <td>&#160;</td>
+    <td colspan="2"><span>AMC ENTERTAINMENT HOLDINGS,&#160;INC.</span></td></tr>
+  <tr>
+    <td>&#160;</td>
+    <td colspan="2">&#160;</td></tr>
+  <tr>
+    <td><span>Date: June&#160;25, 2026</span></td>
+    <td><span>By:</span></td>
+    <td><span>/s/ Edwin F. Gladbach</span></td></tr>
+  <tr>
+    <td>&#160;</td>
+    <td>&#160;</td>
+    <td><span>Name: Edwin F. Gladbach </span></td></tr>
+  <tr>
+    <td>&#160;</td>
+    <td>&#160;</td>
+    <td><span>Title: Senior Vice President, General Counsel and Secretary</span></td></tr>
+  </table>
+<p>&#160;</p>
+
+<p></p>
+
+<!-- Field: Page; Sequence: 4; Options: Last -->
+    <div><p><!-- Field: Sequence; Type: Arabic; Name: PageNo -->4<!-- Field: /Sequence --></p></div>
+    <!-- Field: /Page -->
+
+<p>&#160;</p>
+
+<p>&#160;</p>
+
+
+
+
+
+<!-- Field: Set; Name: xdx; ID: xdx_08B_extensions -->
+<!-- eJxFjdEKgkAQRb/Afxj2OVKXLPCtpCKyCInodckplnRHZjerT+ovW5VoGBiGe8+9QozEmla6QobzosjhiHVTKYdQ4BUZzQW9I9tsU/C3wJu2jpVx/fsDM/IMeiYZS3nxQm9ttcUyhWgWShnKCcRxmkxhvhNBp2dkrrpE47SqQJkSDkwNa3SK30PCUb3IUP3uq07IVpNJIR5Hg/wBGcUS9tSqJ/HdQp5nIhj1E4g106PxruXLoelIWFZY+zo70P8NvgFsSoM= -->
+</body>
+</html>
+</XBRL>
+</TEXT>
+</DOCUMENT>
+<DOCUMENT>
+<TYPE>EX-99.1
+<SEQUENCE>2
+<FILENAME>tm2618471d2_ex99-1.htm
+<DESCRIPTION>EXHIBIT 99.1
+<TEXT>
+<HTML>
+<HEAD>
+     <TITLE></TITLE>
+</HEAD>
+<BODY STYLE="font: 10pt Times New Roman, Times, Serif">
+
+<P STYLE="margin: 0">&nbsp;</P>
+
+<P STYLE="text-align: right; margin: 0"><B>Exhibit 99.1</B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<TABLE CELLSPACING="0" CELLPADDING="0" STYLE="font: 10pt Times New Roman, Times, Serif; width: 100%; border-collapse: collapse">
+  <TR>
+    <TD STYLE="font-size: 10pt; width: 50%"><IMG SRC="tm2618471d2_ex99-1img001.jpg" ALT=""></TD>
+    <TD STYLE="vertical-align: top; width: 50%">
+    <P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: right"><FONT STYLE="font-family: Times New Roman, Times, Serif"><B>INVESTOR
+    RELATIONS:<BR>
+    </B></FONT>John Merriwether, 866-248-3872<BR>
+    <U>[contact removed]</U></P>
+    <P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: right; color: blue">&nbsp;</P>
+    <P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: right"><FONT STYLE="font-family: Times New Roman, Times, Serif"><B>MEDIA
+    CONTACTS:<BR>
+    </B></FONT>Ryan Noonan, (913) 213-2183<BR>
+    <U>[contact removed]</U></P></TD></TR>
+  </TABLE>
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"><B><I>FOR IMMEDIATE RELEASE</I></B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: center"><B>AMC ENTERTAINMENT HOLDINGS,&nbsp;INC. ANNOUNCES</B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: center"><B>CLOSING OF $200 MILLION REGISTERED DIRECT OFFERING
+OF COMMON STOCK</B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"><FONT STYLE="font-family: Times New Roman, Times, Serif"><B>LEAWOOD,
+KANSAS - (June&nbsp;25, 2026)</B></FONT> -- AMC Entertainment Holdings,&nbsp;Inc. (NYSE: AMC) (&ldquo;AMC&rdquo; or &ldquo;the
+Company&rdquo;), announced today that it closed its previously announced registered direct offering of an aggregate of 95,250,000
+shares of AMC common stock for gross proceeds of approximately $200 million (the &ldquo;Offering&rdquo;), before
+deducting agent fees and offering expenses.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">AMC intends to use the proceeds from the Offering primarily to immediately call and soon thereafter redeem all of its $125,471,000 aggregate
+principal amount of 6.125% Senior Subordinated Notes due 2027. As a result, AMC does not anticipate any material debt principal repayments
+coming due prior to calendar year 2029.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">In addition, the proceeds will serve to pay related fees, costs, premiums and expenses associated
+with the Offering and the Senior Subordinated Notes redemption, as well as for general corporate purposes, which may include the repayment
+of other debt. The remainder of the proceeds will go toward the strengthening of AMC's cash reserves, and of great importance, to growth-oriented
+investments in our theatres implemented and in place as soon as this autumn. While still evidencing discipline in our capital expenditures
+process, these targeted high-return projects will further enhance and elevate the moviegoing experience at some of AMC's already-higher
+grossing theatres.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">Commenting on the successful completion of the Offering, Adam Aron, Chairman and CEO of AMC Entertainment, said, &ldquo;We
+are extremely pleased with the institutional investor interest in and support of AMC that we believe is reflected in this transaction.
+The successful completion of this Offering provides AMC with approximately $200 million of gross proceeds, meaningfully strengthens our
+balance sheet and cash position, and allows AMC to make some attractive growth-oriented investments as soon as this autumn at some of
+our already higher-grossing theatres.&rdquo;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">Aron continued, &ldquo;Specifically, with these proceeds, we expect to repay all $125.5 million
+of our Senior Subordinated Notes due in 2027, reducing debt, lowering annual cash interest expense by approximately $7.7 million, and
+improving AMC's debt profile with no currently expected maturities until calendar year 2029. At the same time, the Offering increases
+our cash reserves. We also can immediately commence a few targeted, high-return investments in seating upgrades and more premium screens
+at some of our most important theatres that will further differentiate the guest experience that distinguishes AMC.&rdquo;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">Aron concluded,
+ &ldquo;Throughout 2026, the theatrical business has been experiencing exceptional momentum with broad-based audience demand across multiple
+film genres. Just this past weekend, of course, TOY STORY 5 became the seventh different film in the past three months to generate a domestic
+opening weekend gross exceeding $75 million. When we look at the movies coming to our theatres in July, across the summer and towards
+year-end, in our opinion, the number of movies expected to open with a strong consumer response is sure to increase markedly. Taken together,
+our improved financial position and a considerably improved box office performance reinforce our confidence in AMC's growth trajectory.&rdquo;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">Roth Capital Partners served as the sole placement agent for the Offering.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">The shares described above were offered pursuant to a shelf registration
+statement on Form&nbsp;S-3 (File No.&nbsp;333-293291), originally filed with the Securities and Exchange Commission (the &ldquo;SEC&rdquo;)
+on February&nbsp;9, 2026. The Offering was made only by means of a prospectus, including a prospectus supplement, forming a part
+of the effective registration statement. A final prospectus supplement and accompanying prospectus relating to the Offering was filed
+with the SEC and is available on the SEC&rsquo;s website at www.sec.gov. Electronic copies may be obtained when available, from Roth Capital
+Partners, LLC, 888 San Clemente, Suite&nbsp;400, Newport Beach, CA 92660, (800) 678-9147 or by email at [contact removed], or by accessing
+the SEC&rsquo;s website, www.sec.gov.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">This press release shall not constitute an offer to sell or the solicitation
+of an offer to buy any of the securities described herein, nor shall there be any sale of these securities in any state or jurisdiction
+in which such offer, solicitation or sale would be unlawful prior to registration or qualification under the securities laws of any such
+state or jurisdiction.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"><B>About AMC Entertainment Holdings,&nbsp;Inc.</B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">AMC is the largest movie exhibition company in the United States, the
+largest in Europe and the largest throughout the world with approximately 850 theatres and 9,600 screens across the globe. AMC has propelled
+innovation in the exhibition industry by: deploying its Signature power-recliner seats; delivering enhanced food and beverage choices;
+generating greater guest engagement through its loyalty and subscription programs, website, and mobile apps; offering premium large format
+experiences and playing a wide variety of content including the latest Hollywood releases and independent programming. For more information,
+visit www.amctheatres.com.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"></P>
+
+<!-- Field: Page; Sequence: 1 -->
+    <DIV STYLE="margin-top: 12pt; margin-bottom: 6pt; border-bottom: Black 1pt solid"><P STYLE="margin: 0pt">&nbsp;</P></DIV>
+    <DIV STYLE="break-before: page; margin-top: 6pt; margin-bottom: 12pt"><P STYLE="margin: 0pt">&nbsp;</P></DIV>
+    <!-- Field: /Page -->
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"><B>Website Information</B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"><FONT STYLE="font-family: Times New Roman, Times, Serif">This press
+release, along with other news about AMC, is available at </FONT><U>www.amctheatres.com</U>. We routinely post information that may be
+important to investors in the Investor Relations section of our website, <U>www.investor.amctheatres.com</U>. We use this website as
+a means of disclosing material, non-public information and for complying with our disclosure obligations under Regulation FD, and we
+encourage investors to consult that section of our website regularly for important information about AMC. The information contained on,
+or that may be accessed through, our website is not incorporated by reference into, and is not a part of, this document. Investors interested
+in automatically receiving news and information when posted to our website can also visit <U>www.investor.amctheatres.com</U> to sign
+up for email alerts.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: justify"><B>Forward-Looking Statements</B></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">This communication includes &ldquo;forward-looking statements&rdquo;
+within the meaning of the federal securities laws, including the safe harbor provisions of the Private Securities Litigation Reform Act
+of 1995. In many cases, these forward-looking statements may be identified by the use of words such as &ldquo;will,&rdquo; &ldquo;may,&rdquo;
+ &ldquo;could,&rdquo; &ldquo;would,&rdquo; &ldquo;should,&rdquo; &ldquo;believes,&rdquo; &ldquo;expects,&rdquo; &ldquo;anticipates,&rdquo;
+ &ldquo;estimates,&rdquo; &ldquo;intends,&rdquo; &ldquo;indicates,&rdquo; &ldquo;projects,&rdquo; &ldquo;goals,&rdquo; &ldquo;objectives,&rdquo;
+ &ldquo;targets,&rdquo; &ldquo;predicts,&rdquo; &ldquo;plans,&rdquo; &ldquo;seeks,&rdquo; and variations of these words and similar expressions.
+Examples of forward-looking statements include statements the Company makes regarding impacts of the industry box office in North America
+and European industry attendance, the Company&rsquo;s expected revenue, net loss, capital expenditures, diluted loss per share, Adjusted
+EBITDA and estimated cash and cash equivalents, the potential for sustained growth, the Company&rsquo;s cash generation potential, the
+potential for further debt equitization, the ability to achieve the Company&rsquo;s AMC Go Plan, the Company&rsquo;s financial runway
+and the continued box office recovery as well as the future box office outlook, including with respect to the full year 2026, the use
+of proceeds from the Offering, changing market dynamics and capitalizing on opportunities to further strengthen AMC&rsquo;s balance sheet.
+Any forward-looking statement speaks only as of the date on which it is made. These forward-looking statements may include, among other
+things, statements related to AMC&rsquo;s current expectations regarding the performance of its business, financial results, liquidity
+and capital resources and are based on information available at the time the statements are made and/or management&rsquo;s good faith
+belief as of that time with respect to future events, and are subject to risks, trends, uncertainties and other facts that could cause
+actual performance or results to differ materially from those expressed in or suggested by the forward-looking statements. These risks,
+trends, uncertainties and facts include, but are not limited to: the sufficiency of AMC&rsquo;s existing cash and cash equivalents and
+available borrowing capacity; AMC&rsquo;s ability to obtain additional liquidity, which if not realized or insufficient to generate the
+material amounts of additional liquidity that will be required unless it is able to achieve more normalized levels of operating revenues,
+likely would result with AMC seeking an in-court or out-of-court restructuring of its liabilities; the effectiveness of the refinancing
+transactions completed in the third quarter of 2025 and the ability to further equitize existing debt; increased use of alternative film
+delivery methods or other forms of entertainment; the continued recovery of the North American and international box office; AMC&rsquo;s
+significant indebtedness, including its ability to meet its covenants and limitations on AMC's ability to take advantage of certain business
+opportunities imposed by such covenants; shrinking exclusive theatrical release windows; the seasonality of AMC&rsquo;s revenue and working
+capital; intense competition in the geographic areas in which AMC operates; risks relating to impairment losses, including with respect
+to goodwill and other intangibles, and theatre and other closure charges; motion picture production, promotion, marketing, and performance
+including labor stoppages&nbsp;affecting the production, supply and release schedule of theatrical motion picture content and choice of
+distributors to release fewer feature-length films as a result of the additional financial burden imposed by tariffs; the use of artificial
+intelligence (&ldquo;AI&rdquo;) technology in the filmmaking process and audience acceptance of movies made utilizing AI technology; general
+and international economic, political, regulatory and other risks, including but not limited to rising interest rates; AMC&rsquo;s lack
+of control over distributors of films; limitations on the availability of capital, including on the authorized number of AMC common stock;
+dilution of voting power caused by recent sales of AMC common stock and through the issuance of AMC common stock underlying Muvico LLC&rsquo;s
+exchangeable notes and the issuance of preferred stock; AMC&rsquo;s ability to achieve expected synergies, benefits and performance from
+its strategic initiatives; AMC&rsquo;s ability to refinance its indebtedness on favorable terms; AMC&rsquo;s ability to optimize its theatre
+circuit; AMC&rsquo;s ability to recognize interest deduction carryforwards, net operating loss carryforwards, and other tax attributes
+to reduce future tax liability; supply chain disruptions, labor shortages, increased cost and inflation; and other factors discussed in
+the reports AMC has filed with the SEC. Should one or more of these risks, trends, uncertainties, or facts materialize, or should underlying
+assumptions prove incorrect, actual results may vary materially from those indicated or anticipated by the forward-looking statements
+contained herein. Accordingly, the Company cautions you against relying on forward-looking statements, which speak only as of the date
+they are made.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"></P>
+
+<!-- Field: Page; Sequence: 2 -->
+    <DIV STYLE="margin-top: 12pt; margin-bottom: 6pt; border-bottom: Black 1pt solid"><P STYLE="margin: 0pt">&nbsp;</P></DIV>
+    <DIV STYLE="break-before: page; margin-top: 6pt; margin-bottom: 12pt"><P STYLE="margin: 0pt">&nbsp;</P></DIV>
+    <!-- Field: /Page -->
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">Forward-looking statements should not be read as a guarantee of future
+performance or results and will not necessarily be accurate indications of the times at, or by, which such performance or results will
+be achieved. For a detailed discussion of risks, trends and uncertainties facing AMC, see the section entitled &ldquo;Risk Factors&rdquo;
+and elsewhere in the Company&rsquo;s most recent annual report on Form&nbsp;10-K and quarterly reports on Form&nbsp;10-Q, as well as the
+Company&rsquo;s other filings with the SEC, copies of which may be obtained by visiting the Company&rsquo;s Investor Relations website
+at investor.amctheatres.com or the SEC&rsquo;s website at&nbsp;www.sec.gov.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">AMC does not intend, and undertakes no duty, to update any information
+contained herein to reflect future events or circumstances, except as required by applicable law.</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0; text-align: center">###</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="text-align: center; font: 10pt Times New Roman, Times, Serif; margin-top: 0pt; margin-bottom: 0pt"><IMG SRC="tm2618471d2_ex99-1img002.jpg" ALT=""></P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0"></P>
+
+<!-- Field: Page; Sequence: 3; Options: Last -->
+    <DIV STYLE="margin-top: 12pt; margin-bottom: 6pt; border-bottom: Black 1pt solid"><P STYLE="margin: 0pt">&nbsp;</P></DIV>
+    <!-- Field: /Page -->
+
+<P STYLE="font: 10pt Times New Roman, Times, Serif; margin: 0pt 0">&nbsp;</P>
+
+</BODY>
+</HTML>
+</TEXT>
+</DOCUMENT>

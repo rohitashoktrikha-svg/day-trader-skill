@@ -33,6 +33,7 @@ python3 "${CLAUDE_SKILL_DIR}/scan.py" daily --symbols TSLA,NVDA,AMD  # or --watc
 python3 "${CLAUDE_SKILL_DIR}/scan.py" orb                            # after 9:50 AM ET -> trader/watchlist.json
 python3 "${CLAUDE_SKILL_DIR}/scan.py" orb --at 10:15                 # cut the clock at 10:15 AM ET
 python3 "${CLAUDE_SKILL_DIR}/scan.py" orb --watchlist trader/watchlist.json --json
+python3 "${CLAUDE_SKILL_DIR}/scan.py" status                         # is the watchlist on disk still current?
 ```
 
 Flags: `--min-price 5` and `--min-volume` (daily 1,000,000, orb 0),
@@ -47,7 +48,7 @@ reason is one plain line).
 | file | what |
 | --- | --- |
 | `trader/universe.txt` | written by `universe`: one `SYMBOL\|Name` a line, read by `daily` and `orb` |
-| `trader/watchlist.json` | written by `daily` and `orb`: `mode`, `as_of`, `universe`, `scanned`, `failed`, `stale` (daily), `hits[]`. trader-news and trader-entry read `hits[].symbol` |
+| `trader/watchlist.json` | written by `daily` and `orb`: `mode`, `as_of`, `valid_for`, `universe`, `scanned`, `failed`, `stale` (daily), `hits[]`. trader-news and trader-entry read `hits[].symbol` |
 | `trader/config.json` | read by `orb`: `no_entries_after` (default 15:30) |
 
 ## The universe
@@ -100,8 +101,18 @@ each of the last 21 completed sessions (NYSE calendar), or it is skipped and
 counted on a `STALE:` line with the dates that are missing. On Dec 23 2026
 Yahoo's Dec 22 close was null for all three charts checked, and a scan on the Dec 21
 close would have called RKLB a breakout the day after it fell 8 %. If every
-chart is stale, the scan writes nothing (the old `watchlist.json` stays: do not
-use it as today's) and exits 1. Say so to the user and try again later.
+chart is stale, or none came back, the scan writes nothing, says what the
+`watchlist.json` on disk is, and exits 1. Say so to the user and try again later.
+
+## Old watchlists are refused
+
+Every watchlist says which session it is for (`valid_for`): a daily scan before
+the close is for today, after the close for the next trading day, an
+opening-range scan for its own day. After that day this tool (`--watchlist`),
+trader-news and trader-entry refuse it as OUTDATED. Before you read
+`trader/watchlist.json` yourself, run `scan.py status`: exit 0 is current,
+exit 1 is not. Never quote hits or prices from an OUTDATED file as today's. A
+current file still holds the prices of its scan time (`as_of`), not of now.
 
 A closing-high breakout fires more often than an intraday-high one (KO on
 Oct 16 broke its 20-day closing high, not its 20-day intraday high). Hits are
@@ -146,6 +157,8 @@ are in the calendar.
   or 5xx, one retry after a 5-second wait on a 429.
 - Partial results are said as partial: "Fetched 4,980 of 5,259 charts (279
   failed or had no data)". Never round a partial scan up to "the whole market".
+- Other price data providers, free and paid, are compared in
+  `DATA-PROVIDERS.md` in this folder. None is connected.
 - NYSE holidays and early closes for 2026 and 2027 (nyse.com, read 2026-10-13).
 
 ## Steps

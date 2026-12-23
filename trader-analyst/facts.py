@@ -20,12 +20,18 @@ Sources (SEC; a User-Agent with your name and email is required, from
   https://www.sec.gov/Archives/edgar/data/<cik>/<accession>/index.json
 
 How the quarters are built:
-  - A quarter is a reported value covering about three months (80 to 100
-    days). When a period was reported more than once (a later filing repeats
+  - A quarter is a reported value covering 12 to 17 weeks (80 to 120 days:
+    grocers and restaurants run 16-week quarters). When a period was reported more than once (a later filing repeats
     it as a comparison), the latest filing wins, so restatements are used.
   - Companies do not file a fourth-quarter 10-Q. The fourth quarter is the
     full year (10-K) minus the three quarters inside it, and it is marked
     "derived". Derived EPS is approximate: share counts change during a year.
+  - The fiscal label (Q1 2027) comes from the report whose OWN period it is,
+    never from a later report that repeats the number as a comparison. A
+    fourth quarter is Q4 of its 10-K's year. Filers sometimes tag the wrong
+    year on a cover page: the company's other reports outvote it and the
+    label is marked "corrected". A period no report of its own covers is
+    placed on the company's fiscal calendar and marked "inferred".
   - Revenue is read from the first concept a company uses of:
     RevenueFromContractWithCustomerExcludingAssessedTax, Revenues,
     RevenuesNetOfInterestExpense, SalesRevenueNet and a few more. Banks and
@@ -35,6 +41,10 @@ How the quarters are built:
 (TTM revenue and EPS, margins, growth). Offline: --offline DIR reads
 company_tickers.json, companyfacts-CIK##########.json,
 submissions-CIK##########.json and <accession>/index.json from DIR.
+
+The output keeps three things apart: FILED (a number the company filed),
+CALCULATED (arithmetic on filed numbers: growth, margins, a derived quarter)
+and INTERPRETATION (a rule's reading of them, which can be wrong).
 
 Numbers only: this tool never says whether a stock is a buy.
 """
@@ -141,9 +151,9 @@ def facts_for(companyfacts, concept, unit_hint=None):
 def periods(facts):
     """{(start, end): fact} for duration facts from 10-Q/10-K.
 
-    The value comes from the latest filing (restatements win). The fiscal
-    label (fy, fp) comes from the first filing that reported the period: a
-    later 10-Q that repeats it as a comparison carries its own fy and fp."""
+    The value comes from the latest filing (restatements win). fy and fp are the
+    first filing's cover-page tags, which describe that FILING, not the period:
+    use fiscal_labels() for a label."""
     latest, first = {}, {}
     for f in facts:
         if "start" not in f or f.get("form", "").split("/")[0] not in ("10-Q", "10-K", "20-F", "40-F"):
@@ -163,6 +173,105 @@ def periods(facts):
     return out
 
 
+QUARTER_DAYS = (80, 120)   # 12 to 17 weeks
+REPORT_FORMS = ("10-Q", "10-K", "20-F", "40-F")
+
+
+def own_reports(companyfacts):
+    """{period end: {"fy", "fp", "annual"}}: what each 10-Q or 10-K calls its OWN period.
+
+    XBRL's fy and fp describe the filing, so they fit only the filing's own period: the
+    latest one its income statement covers. The first filing for a period end wins."""
+    acc = {}
+    for key, names in CONCEPTS.items():
+        for concept in names:
+            for f in facts_for(companyfacts, concept, "USD/shares" if key == "eps_diluted" else "USD"):
+                form = (f.get("form") or "").split("/")[0]
+                if "start" not in f or form not in REPORT_FORMS or not f.get("fy") or not f.get("fp"):
+                    continue
+                if f["end"] > f.get("filed", "9999"):
+                    continue
+                a = acc.setdefault(f.get("accn"), {"end": "", "filed": f.get("filed", ""), "fy": int(f["fy"]),
+                                                   "fp": f["fp"], "annual": form != "10-Q"})
+                a["end"] = max(a["end"], f["end"])
+    out = {}
+    for a in sorted(acc.values(), key=lambda x: x["filed"]):
+        out.setdefault(a["end"], a)
+    return out
+
+
+def _year_shift(own, anchor):
+    """How the company numbers its years: fiscal year minus the calendar year its 10-K ends in
+    (0 for Nvidia, -1 for Target). The reports of the fiscal years around `anchor` vote."""
+    votes = {}
+    for end, r in own.items():
+        fye = _fiscal_year_end(_date(end), own)
+        if fye is None or abs((fye - anchor).days) > 800:
+            continue
+        shift = r["fy"] - (fye - _dt.timedelta(days=10)).year  # a 52/53-week year can end in early January
+        n, last = votes.get(shift, (0, ""))
+        votes[shift] = (n + 1, max(last, end))
+    return max(votes, key=lambda s: votes[s]) if votes else None
+
+
+def _fiscal_year_end(day, own):
+    """The end of the fiscal year `day` falls in, from the nearest 10-K. None without a 10-K."""
+    years = [_date(e) for e, r in own.items() if r["annual"]]
+    if not years:
+        return None
+    near = min(years, key=lambda y: (abs((y - day).days), y))
+    ahead = -((near - day).days + 10) / 365.25
+    k = int(ahead) + (1 if ahead > int(ahead) else 0)  # ceil: whole years from that 10-K to this one's end
+    return near + _dt.timedelta(days=round(365.25 * k))
+
+
+def fiscal_labels(companyfacts):
+    """-> label(end) = (quarter 1 to 4, fiscal year, how) for a quarter ending on `end`.
+    how: "filed" (the report's own tags), "corrected" (its tags contradict the company's
+    other reports) or "inferred" (no report of its own). (None, None, None) when unknown."""
+    own = own_reports(companyfacts)
+
+    def by_calendar(end):
+        day = _date(end)
+        fye = _fiscal_year_end(day, own)
+        if fye is None:
+            return None
+        shift = _year_shift(own, fye)
+        q = 4 - int(round((fye - day).days / 91.3))
+        return (min(4, max(1, q)), (fye - _dt.timedelta(days=10)).year + shift)
+
+    def near_own(end, days):
+        hits = [e for e in own if abs((_date(e) - _date(end)).days - days) <= 10
+                and (_date(e) - _date(end)).days * days > 0]
+        return hits[0] if hits else None
+
+    def label(end):
+        cal = by_calendar(end)
+        r = own.get(end)
+        if r:
+            q = 4 if r["annual"] else {"Q1": 1, "Q2": 2, "Q3": 3, "Q4": 4}.get(r["fp"])
+            tagged = (q, r["fy"])
+            if cal is None or cal == tagged:
+                return tagged + ("filed",) if q else (None, None, None)
+            # the calendar outvotes a tag, unless the company moved its year end: then no
+            # report exists a year earlier for the same quarter, and its own tag stands
+            if q is None or cal[0] == q or near_own(end, -364):
+                return cal + ("corrected",)
+            return tagged + ("filed",)
+        later = near_own(end, 364)  # seen only as a comparison: the same quarter a year later
+        if later:
+            q, fy, _ = label(later)
+            if q:
+                return (q, fy - 1, "inferred")
+        return cal + ("inferred",) if cal else (None, None, None)
+    return label
+
+
+def next_to(prev_end, start):
+    """True when a period starting on `start` follows one ending on `prev_end`."""
+    return bool(prev_end and start) and abs((_date(start) - _date(prev_end)).days - 1) <= 3
+
+
 def quarterly(facts, derive_q4=True):
     """{end: {"value", "start", "end", "derived", "fy", "fp", "form"}} three-month values."""
     per = periods(facts)
@@ -170,7 +279,7 @@ def quarterly(facts, derive_q4=True):
     years = []
     for (start, end), f in per.items():
         days = (_date(end) - _date(start)).days
-        if 80 <= days <= 100:
+        if QUARTER_DAYS[0] <= days <= QUARTER_DAYS[1]:
             q[end] = {"value": f["val"], "start": start, "end": end, "derived": False,
                       "fy": f.get("fy"), "fp": f.get("fp"), "form": f.get("form"),
                       "filed": f.get("filed")}
@@ -180,8 +289,11 @@ def quarterly(facts, derive_q4=True):
         for start, end, f in years:
             if end in q:
                 continue
-            inside = [v for v in q.values() if v["start"] >= start and v["end"] < end]
-            inside.sort(key=lambda v: v["end"])
+            inside, at = [], (_date(start) - _dt.timedelta(days=1)).isoformat()
+            for v in sorted(q.values(), key=lambda v: v["end"]):  # three quarters in a row from the year's start
+                if len(inside) < 3 and v["end"] < end and next_to(at, v["start"]):
+                    inside.append(v)
+                    at = v["end"]
             if len(inside) != 3:
                 continue
             last_q_start = _date(inside[-1]["end"]) + _dt.timedelta(days=1)
@@ -243,6 +355,7 @@ def analyse(companyfacts, quarters=6, name=None):
         raise FactsError("no quarterly revenue or net income in the XBRL facts")
     ends = sorted(set(rev) | set(s["net_income"]), reverse=True)[:quarters]
     rows = []
+    label = fiscal_labels(companyfacts)
     for end in ends:
         r = rev.get(end, {}).get("value")
         gp = s["gross_profit"].get(end, {}).get("value")
@@ -253,9 +366,11 @@ def analyse(companyfacts, quarters=6, name=None):
         eps = s["eps_diluted"].get(end, {}).get("value")
         prior = {k: _yoy_match(s[k], end) for k in ("revenue", "net_income", "eps_diluted")}
         base = rev.get(end) or s["net_income"].get(end) or {}
+        fq, fy, how = label(end)
         rows.append({
             "end": end, "start": base.get("start"),
-            "fiscal": "%s %s" % (base.get("fp") or "", base.get("fy") or ""),
+            "fiscal": "Q%d %d" % (fq, fy) if fq else "",
+            "fiscal_quarter": fq, "fiscal_year": fy, "fiscal_source": how,
             "derived": any(s[k].get(end, {}).get("derived") for k in ("revenue", "net_income")),
             "revenue": r, "gross_profit": gp, "operating_income": oi, "net_income": ni,
             "eps_diluted": round(eps, 2) if eps is not None else None,
@@ -269,7 +384,7 @@ def analyse(companyfacts, quarters=6, name=None):
     ttm = {}
     for key in ("revenue", "net_income", "eps_diluted"):
         last4 = sorted(s[key])[-4:]
-        if len(last4) == 4 and (_date(last4[-1]) - _date(last4[0])).days < 300:
+        if len(last4) == 4 and all(next_to(last4[i], s[key][last4[i + 1]]["start"]) for i in range(3)):
             ttm[key] = sum(s[key][e]["value"] for e in last4)
     if "eps_diluted" in ttm:
         ttm["eps_diluted"] = round(ttm["eps_diluted"], 2)
@@ -292,18 +407,28 @@ def stale_note(result, filings):
 
 
 def changes(result):
-    """Plain sentences: what changed in the latest quarter."""
+    """Plain sentences: what changed in the latest quarter. Numbers first, then readings."""
+    f = findings(result)
+    return f["calculated"] + f["interpretation"]
+
+
+def findings(result):
+    """{"calculated": [...], "interpretation": [...]} for the latest quarter.
+    calculated = filed numbers and arithmetic on them; interpretation = what a rule reads into them."""
     rows = result["rows"]
     if not rows:
-        return []
+        return {"calculated": [], "interpretation": []}
     cur = rows[0]
     prev = rows[1] if len(rows) > 1 else None
-    out = []
+    if prev and prev.get("end") and cur.get("start") and not next_to(prev["end"], cur["start"]):
+        prev = None  # a gap or an overlap (a changed fiscal year): not "the quarter before"
+    out, reads = [], []
 
     def money(v):
         return "n/a" if v is None else "$%.2fB" % (v / 1e9) if abs(v) >= 1e9 else "$%.1fM" % (v / 1e6)
 
-    label = "Quarter ending %s%s" % (cur["end"], " (derived from the 10-K)" if cur["derived"] else "")
+    label = "%suarter ending %s%s" % ("%s, q" % cur["fiscal"] if cur.get("fiscal") else "Q", cur["end"],
+                                      " (derived from the 10-K)" if cur["derived"] else "")
     line = "%s: revenue %s" % (label, money(cur["revenue"]))
     if cur["revenue_yoy"] is not None:
         line += " (%+.1f%% vs a year earlier)" % cur["revenue_yoy"]
@@ -325,12 +450,12 @@ def changes(result):
         out.append(s + ".")
     if cur["net_income"] is not None and cur["operating_income"] is not None \
             and cur["net_income"] > cur["operating_income"]:
-        out.append("Net income is above operating income: it includes gains outside the "
-                   "business (investments, tax items). Check the 10-Q before reading it as growth.")
+        reads.append("Net income is above operating income: it probably includes gains outside the "
+                     "business (investments, interest, tax items). Check the 10-Q before reading it as growth.")
     if prev and cur["revenue"] is not None and prev["revenue"]:
         out.append("Revenue %+.1f%% vs the quarter before (many businesses are seasonal: "
                    "compare with a year earlier first)." % pct(cur["revenue"], prev["revenue"]))
-    return out
+    return {"calculated": out, "interpretation": reads}
 
 
 # ---------------------------------------------------------------- filings
@@ -399,7 +524,8 @@ def _pm(v):
 
 def render(ticker, result, filings):
     out = ["%s (%s), CIK %s. US$ millions except EPS. Source: SEC XBRL company facts." % (
-        result["entity"], ticker, result["cik"]), ""]
+        result["entity"], ticker, result["cik"]), "",
+        "FILED with the SEC (revenue, net income, EPS) and CALCULATED from it (yoy, margins, derived rows):"]
     out.append("%-11s %-9s %10s %8s %7s %7s %7s %10s %8s %7s" % (
         "quarter end", "fiscal", "revenue", "rev yoy", "gross", "oper", "net",
         "net inc", "EPS dil", "EPS yoy"))
@@ -408,7 +534,8 @@ def render(ticker, result, filings):
             r["end"], r["fiscal"].strip()[:9], _m(r["revenue"]), _p(r["revenue_yoy"]),
             _pm(r["gross_margin"]), _pm(r["operating_margin"]), _pm(r["net_margin"]),
             _m(r["net_income"]), "-" if r["eps_diluted"] is None else "%.2f" % r["eps_diluted"],
-            _p(r["eps_yoy"]), "  derived" if r["derived"] else ""))
+            _p(r["eps_yoy"]), ("  derived" if r["derived"] else "")
+            + ("  label %s" % r["fiscal_source"] if r.get("fiscal_source") in ("corrected", "inferred") else "")))
     t = result["ttm"]
     if t:
         out.append("")
@@ -417,9 +544,15 @@ def render(ticker, result, filings):
             "$" + _m(t.get("net_income")) + "M" if t.get("net_income") is not None else "-",
             "$%.2f" % t["eps_diluted"] if t.get("eps_diluted") is not None else "-"))
     out.append("")
-    out.append("What changed:")
-    for line in changes(result):
+    found = findings(result)
+    out.append("What changed (CALCULATED from the filed numbers):")
+    for line in found["calculated"]:
         out.append("  - " + line)
+    if found["interpretation"]:
+        out.append("")
+        out.append("INTERPRETATION (a rule's reading, not a filed fact: check it in the filing):")
+        for line in found["interpretation"]:
+            out.append("  - " + line)
     if filings:
         out.append("")
         rep, e8 = filings.get("report"), filings.get("earnings_8k")
@@ -437,6 +570,13 @@ def render(ticker, result, filings):
         out.append("")
         out.append("Derived quarters are the 10-K year minus the three 10-Qs; derived EPS is "
                    "approximate.")
+    if any(r.get("fiscal_source") == "corrected" for r in result["rows"]):
+        out.append("")
+        out.append("Label corrected: that report's cover page tags a fiscal period that contradicts the "
+                   "company's other reports.")
+    if any(r.get("fiscal_source") == "inferred" for r in result["rows"]):
+        out.append("")
+        out.append("Label inferred: no report of its own in the data, placed on the company's fiscal calendar.")
     return "\n".join(out) + "\n"
 
 
@@ -445,7 +585,7 @@ def metrics_row(ticker, result):
     cur = rows[0] if rows else {}
     t = result["ttm"]
     return {"ticker": ticker, "name": result["entity"], "cik": result["cik"],
-            "period_end": cur.get("end"), "revenue_ttm": t.get("revenue"),
+            "period_end": cur.get("end"), "fiscal": cur.get("fiscal"), "revenue_ttm": t.get("revenue"),
             "net_income_ttm": t.get("net_income"), "eps_ttm": t.get("eps_diluted"),
             "revenue_growth_yoy": cur.get("revenue_yoy"), "eps_growth_yoy": cur.get("eps_yoy"),
             "net_income_growth_yoy": cur.get("net_income_yoy"),
@@ -517,7 +657,7 @@ def main(argv=None):
             failed += 1
             continue
         results.append({"ticker": tick, "result": result, "filings": filings,
-                        "changes": changes(result), "note": stale_note(result, filings)})
+                        "changes": changes(result), "findings": findings(result), "note": stale_note(result, filings)})
         rows.append(metrics_row(tick, result))
         if not args.json:
             sys.stdout.write(render(tick, result, filings))

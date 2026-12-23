@@ -77,6 +77,93 @@ class Apple(unittest.TestCase):
         self.assertEqual((q["2025-03-31"]["fy"], q["2025-03-31"]["fp"]), (2025, "Q1"))
 
 
+class FiscalLabels(unittest.TestCase):
+    """Real SEC facts read 2026-12-23. Each company was mislabeled before."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DIR, "fiscal-labels-2026-12-23.json")) as fh:
+            cls.data = json.load(fh)
+
+    def rows(self, ticker, n=12):
+        return {r["end"]: r for r in facts.analyse(self.data[ticker], quarters=n)["rows"]}
+
+    def in_order(self, rows):
+        seq = [(rows[e]["fiscal_year"], rows[e]["fiscal_quarter"]) for e in sorted(rows)]
+        for a, b in zip(seq, seq[1:]):
+            self.assertEqual(b, (a[0] + (a[1] == 4), a[1] % 4 + 1), seq)
+
+    def test_a_wrong_year_on_the_cover_page_is_outvoted(self):
+        q = self.rows("ORCL")["2026-08-31"]      # the 10-Q tags 2026 Q1; Oracle's release says "Q1 FY27"
+        self.assertEqual((q["fiscal"], q["fiscal_source"]), ("Q1 2027", "corrected"))
+        self.in_order(self.rows("ORCL", 9))
+        q = self.rows("CRM")["2026-01-31"]       # was Q4 2025; Salesforce's release says "Fourth Quarter Fiscal 2026"
+        self.assertEqual((q["fiscal"], q["fiscal_source"]), ("Q4 2026", "corrected"))
+
+    def test_sixteen_week_quarters_and_january_year_ends(self):
+        rows = self.rows("KR")
+        self.assertEqual(rows["2026-05-23"]["fiscal"], "Q1 2026")     # 112 days: dropped before
+        self.assertEqual(rows["2026-01-31"]["fiscal"], "Q4 2025")     # was "Q1 2026"
+        self.assertEqual(rows["2025-02-01"]["fiscal"], "Q4 2024")     # Kroger's release says fiscal 2024
+        self.assertEqual(rows["2025-02-01"]["fiscal_source"], "corrected")
+        self.in_order(rows)
+
+    def test_a_quarter_from_a_10k_is_q4_never_fy(self):
+        rows = self.rows("DELL")
+        self.assertEqual(rows["2025-01-31"]["fiscal"], "Q4 2025")     # was "FY 2025"
+        self.assertEqual(rows["2024-02-02"]["fiscal"], "Q4 2024")     # was "FY 2025"
+        self.in_order(rows)
+        for t in self.data:
+            for r in self.rows(t).values():
+                self.assertRegex(r["fiscal"], r"^Q[1-4] 20\d\d$")
+
+    def test_a_quarter_seen_only_as_a_comparison_is_inferred(self):
+        rows = self.rows("CRWV")                 # listed in 2025: its 2024 quarters are only in 2025 reports
+        self.assertEqual((rows["2024-09-30"]["fiscal"], rows["2024-09-30"]["fiscal_source"]), ("Q3 2024", "inferred"))
+        self.assertEqual(rows["2024-12-31"]["fiscal"], "Q4 2024")     # was "Q4 2025"
+        self.in_order(rows)
+
+    def test_a_moved_year_end_keeps_the_filed_label_and_mixes_nothing(self):
+        r = facts.analyse(self.data["FDX"])      # May year end, then a 10-Q for the quarter to Sep 30 2026
+        self.assertEqual((r["rows"][0]["end"], r["rows"][0]["fiscal"], r["rows"][0]["fiscal_source"]),
+                         ("2026-09-30", "Q3 2026", "filed"))
+        self.assertEqual(self.rows("FDX")["2026-05-31"]["fiscal"], "Q4 2026")
+        self.assertEqual(r["ttm"], {})           # the last four quarters overlap or skip: no sum
+        self.assertFalse([l for l in facts.changes(r) if "quarter before" in l])
+
+    def test_labels_show_their_source(self):
+        text = facts.render("ORCL", facts.analyse(self.data["ORCL"]), None)
+        self.assertIn("label corrected", text)
+        self.assertIn("contradicts the company's other reports", text)
+        self.assertIn("Q2 2027, quarter ending 2026-11-30: revenue", text)
+
+    def test_no_annual_report_yet(self):
+        def f(start, end, fy, fp, filed, accn):
+            return {"start": start, "end": end, "val": 5, "fy": fy, "fp": fp, "form": "10-Q", "filed": filed, "accn": accn}
+        cf = {"facts": {"us-gaap": {"Revenues": {"units": {"USD": [
+            f("2026-04-01", "2026-06-30", 2026, "Q2", "2026-08-10", "a"),
+            f("2025-04-01", "2025-06-30", 2026, "Q2", "2026-08-10", "a")]}}}}}
+        rows = facts.analyse(cf)["rows"]
+        self.assertEqual([(r["fiscal"], r["fiscal_source"]) for r in rows], [("Q2 2026", "filed"), ("Q2 2025", "inferred")])
+
+
+class FactsAndReadings(unittest.TestCase):
+    def test_filed_calculated_and_interpretation_are_apart(self):
+        code, out, err = run(["KO", "--offline", DIR])
+        self.assertEqual(code, 0, err)
+        self.assertIn("FILED with the SEC", out)
+        self.assertIn("What changed (CALCULATED from the filed numbers)", out)
+        row = {"end": "2026-06-30", "derived": False, "revenue": 100.0, "net_income": 90.0, "operating_income": 30.0,
+               "eps_diluted": 1.0, "revenue_yoy": 10.0, "net_income_yoy": 200.0, "eps_yoy": 200.0, "gross_margin": None,
+               "operating_margin": 30.0, "net_margin": 90.0}
+        found = facts.findings({"rows": [row]})
+        self.assertEqual(len(found["interpretation"]), 1)
+        self.assertIn("probably includes gains outside", found["interpretation"][0])
+        self.assertFalse([l for l in found["calculated"] if "probably" in l])
+        code, out, _ = run(["AAPL", "--offline", DIR, "--json"])
+        self.assertEqual(sorted(json.loads(out)[0]["findings"]), ["calculated", "interpretation"])
+
+
 class Filings(unittest.TestCase):
     def test_latest_10q_and_earnings_press_release(self):
         with open(os.path.join(DIR, "submissions-CIK0000320193.json")) as fh:

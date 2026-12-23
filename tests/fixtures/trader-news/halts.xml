@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:ndaq="http://www.nasdaqtrader.com/">
+  <channel>
+    <title>NASDAQTrader.com</title>
+    <link>http://www.nasdaqtrader.com</link>
+    <description>NASDAQ Trade Halts</description>
+    <copyright>Copyright 2026. All rights reserved.</copyright>
+    <pubDate>Wed, 23 Dec 2026 19:01:07 GMT</pubDate>
+    <ttl>1</ttl>
+    <ndaq:numItems>44</ndaq:numItems>
+    <item>
+      <title>FMND</title>
+      <pubDate>Wed, 23 Dec 2026 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>12/23/2026</ndaq:HaltDate>
+      <ndaq:HaltTime>14:00:35.250</ndaq:HaltTime>
+      <ndaq:IssueSymbol>FMND</ndaq:IssueSymbol>
+      <ndaq:IssueName>Formind Grp Ord A</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate>12/23/2026</ndaq:ResumptionDate>
+      <ndaq:ResumptionQuoteTime>14:00:35</ndaq:ResumptionQuoteTime>
+      <ndaq:ResumptionTradeTime />
+      
+    </item>
+<item>
+      <title>SVAQU</title>
+      <pubDate>Wed, 23 Dec 2026 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>12/23/2026</ndaq:HaltDate>
+      <ndaq:HaltTime>13:07:15.783</ndaq:HaltTime>
+      <ndaq:IssueSymbol>SVAQU</ndaq:IssueSymbol>
+      <ndaq:IssueName>Silicon Valley Acquisition Cor</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate>12/23/2026</ndaq:ResumptionDate>
+      <ndaq:ResumptionQuoteTime>13:07:15</ndaq:ResumptionQuoteTime>
+      <ndaq:ResumptionTradeTime>13:22:16</ndaq:ResumptionTradeTime>
+      
+    </item>
+<item>
+      <title>NCT</title>
+      <pubDate>Wed, 23 Dec 2026 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>12/23/2026</ndaq:HaltDate>
+      <ndaq:HaltTime>11:59:19.403</ndaq:HaltTime>
+      <ndaq:IssueSymbol>NCT</ndaq:IssueSymbol>
+      <ndaq:IssueName>Intercont Cayman Cl A Ord Shs</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate>12/23/2026</ndaq:ResumptionDate>
+      <ndaq:ResumptionQuoteTime>11:59:19</ndaq:ResumptionQuoteTime>
+      <ndaq:ResumptionTradeTime>12:04:19</ndaq:ResumptionTradeTime>
+      
+    </item>
+<item>
+      <title>OST</title>
+      <pubDate>Fri, 12 Sep 2025 04:00:00 GMT</pubDate>
+      <ndaq:HaltDate>09/12/2025</ndaq:HaltDate>
+      <ndaq:HaltTime>12:24:23</ndaq:HaltTime>
+      <ndaq:IssueSymbol>OST</ndaq:IssueSymbol>
+      <ndaq:IssueName>Ostin Tech Grp Co Ord Cl A Ord</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>T12</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate />
+      <ndaq:ResumptionQuoteTime />
+      <ndaq:ResumptionTradeTime />
+      
+    </item>
+<item>
+      <title>SVA</title>
+      <pubDate>Fri, 22 Feb 2019 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>02/22/2019</ndaq:HaltDate>
+      <ndaq:HaltTime>16:02:01</ndaq:HaltTime>
+      <ndaq:IssueSymbol>SVA</ndaq:IssueSymbol>
+      <ndaq:IssueName>Sinovac Biotech, Ltd Ord Shrs</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>T12</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate />
+      <ndaq:ResumptionQuoteTime />
+      <ndaq:ResumptionTradeTime />
+      
+    </item></channel></rss>

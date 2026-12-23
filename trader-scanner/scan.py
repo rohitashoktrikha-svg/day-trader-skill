@@ -6,6 +6,7 @@
     python3 scan.py daily --symbols TSLA,NVDA,AMD     # or --watchlist FILE, or --limit 200
     python3 scan.py orb                               # after 9:50 AM ET: opening-range breakouts so far
     python3 scan.py orb --at 10:15 --or-minutes 15    # cut the clock at 10:15 AM ET
+    python3 scan.py status                            # is trader/watchlist.json still current?
     python3 scan.py orb --offline wall5m.json.gz --now "2026-10-19 10:15" --min-price 0
 
 universe  Downloads Nasdaq Trader's symbol directories (nasdaqlisted.txt and
@@ -63,6 +64,11 @@ requests (--pause). Partial results are reported as partial.
 with nasdaqlisted.txt and otherlisted.txt; daily and orb take a folder of
 <T>.json v8 chart files or spark responses, or one file that is a spark
 response, a v8 chart, or a bundle {"TSLA": <v8 json>, ...}. .json.gz is fine.
+
+Every watchlist says which session it is for ("valid_for"). Once that day is
+over it is refused as input here, in trader-news and in trader-entry. A scan
+that could not read current data writes nothing and says what the file on disk
+is. --now pins the clock to replay an old list on its own day.
 
 A scan is a list of charts that match a rule, not a list of stocks to buy.
 Exit code 0 when the scan found something, 1 when it did not or could not run.
@@ -526,6 +532,61 @@ def completed_sessions(now_utc, n):
     return out[::-1]
 
 
+def next_session(now_utc):
+    """The session a daily scan is for: today until today's close, else the next trading day."""
+    now = to_eastern(now_utc)
+    d = now.date()
+    while True:
+        s = session(d)
+        if s and (d > now.date() or now.time() < s[1]):
+            return d
+        d += datetime.timedelta(days=1)
+
+
+def watchlist_problem(doc, today):
+    """Why a watchlist is not current on `today` (a New York date), or None when it is.
+    The same rule in trader-scanner, trader-news and trader-entry. A hand-made list of tickers
+    (no created_by, no dates) is not a scan result and always passes."""
+    if not isinstance(doc, dict):
+        return None
+    if doc.get("created_by") != "trader-scanner" and not doc.get("valid_for"):
+        return None
+    made = None
+    try:
+        made = to_eastern(datetime.datetime.strptime(str(doc.get("created_at")), "%Y-%m-%dT%H:%M:%SZ")).date()
+    except ValueError:
+        pass
+    valid = doc.get("valid_for")
+    if not valid:  # a file from before valid_for existed
+        valid = str(doc.get("as_of") or "")[:10] if doc.get("mode") == "orb" else (made.isoformat() if made else "")
+    try:
+        valid = datetime.date(*[int(x) for x in str(valid).split("-")])
+    except (TypeError, ValueError):
+        return "it does not say which day it is for"
+    if today > valid:
+        return "it was made for %s, and today is %s" % (valid.isoformat(), today.isoformat())
+    if made and made > today:
+        return "it was made on %s, after %s" % (made.isoformat(), today.isoformat())
+    return None
+
+
+def file_status(path, today):
+    """One plain line on the watchlist already on disk, or "" when there is none."""
+    if not os.path.exists(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except ValueError:
+        return "%s is not readable: do not use it." % path
+    why = watchlist_problem(doc, today)
+    if why:
+        return "%s is OUTDATED: %s. Do not use it as current." % (path, why)
+    if not isinstance(doc, dict) or not doc.get("as_of"):
+        return "%s is a list with no scan time." % path
+    return "%s is an earlier scan (mode %s, data as of %s), not this one." % (path, doc.get("mode"), doc["as_of"])
+
+
 def find_setups(closes):
     """closes (oldest first, >= 30) -> (setup keys, numbers)."""
     c = closes
@@ -793,11 +854,11 @@ def fetch_spark(symbols, rng, interval, pause, a=None):
     return data, failed
 
 
-def read_symbols(a, offline_syms=None):
+def read_symbols(a, offline_syms=None, today=None):
     if a.symbols:
         syms = [s for s in re.split(r"[,\s]+", a.symbols.upper()) if s]
     elif a.watchlist:
-        syms = symbols_from_file(a.watchlist)
+        syms = symbols_from_file(a.watchlist, today)
     elif offline_syms is not None and not a.universe:
         syms = sorted(offline_syms)  # offline: every chart in the file, unless a list was given
     else:
@@ -816,7 +877,7 @@ def read_symbols(a, offline_syms=None):
     return out
 
 
-def symbols_from_file(path):
+def symbols_from_file(path, today=None):
     if not os.path.exists(path):
         raise ScanError("no file at %s" % path)
     with open(path, encoding="utf-8") as fh:
@@ -826,6 +887,9 @@ def symbols_from_file(path):
             doc = json.loads(text)
         except ValueError as e:
             raise ScanError("%s is not valid JSON: %s" % (path, e))
+        why = watchlist_problem(doc, today) if today else None
+        if why:
+            raise ScanError("%s is OUTDATED: %s. Run a new scan, or pass --symbols." % (path, why))
         items = doc.get("hits", []) if isinstance(doc, dict) else doc
         return [str(x.get("symbol") if isinstance(x, dict) else x).upper() for x in items if x]
     out = []
@@ -922,7 +986,8 @@ def cmd_daily(a):
     if a.offline:
         data, failed = load_offline(a.offline)
         offline_syms = sorted(set(data) | set(failed))
-    symbols = read_symbols(a, offline_syms)
+    today = to_eastern(now).date()
+    symbols = read_symbols(a, offline_syms, today)
     if not a.offline:
         progress(a, "Fetching daily closes for %s symbols (%d spark requests)..."
                  % ("{:,}".format(len(symbols)), (len(symbols) + SPARK_MAX - 1) // SPARK_MAX))
@@ -931,23 +996,31 @@ def cmd_daily(a):
     nfailed = len(symbols) - counts["fetched"]
     as_of = ("%s close" % last_date.isoformat()) if last_date else None
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "daily",
-           "as_of": as_of, "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
+           "as_of": as_of, "valid_for": next_session(now).isoformat(),
+           "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
            "stale": counts["stale"],
            "source": "yahoo", "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
            "note": NOTE, "hits": hits}
     if a.offline:
         doc["offline"] = os.path.basename(a.offline.rstrip("/"))
-    refused = counts["stale"] > 0 and counts["scanned"] == 0
+    refused = ""
+    if counts["scanned"] == 0 and counts["stale"]:
+        refused = "%s Nothing scanned, nothing written: a setup on old closes can be false." % stale_line(counts)
+    elif not counts["fetched"]:
+        refused = "NO DATA: none of the %s charts came back. Nothing scanned, nothing written." % (
+            "{:,}".format(len(symbols)))
     if not a.no_write and not refused:
         write_json(a.out, doc)
     if a.json:
         if refused:
-            doc["error"] = stale_line(counts) + " Nothing scanned, nothing written."
+            doc["error"] = refused
+            doc["watchlist_on_disk"] = file_status(a.out, today) or None
         print(json.dumps(dict(doc, counts=counts, seconds=round(time.time() - t0, 1)), indent=2))
         return 0 if hits else 1
     if refused:
-        print("%s Nothing scanned, nothing written: a setup on old closes can be false. "
-              "Try again later." % stale_line(counts))
+        print("%s Try again later." % refused)
+        if file_status(a.out, today):
+            print(file_status(a.out, today))
         return 1
     local = to_eastern(now)
     print("Daily scan, %s ET, closes through %s (Yahoo spark, daily closes only)." % (
@@ -1003,7 +1076,7 @@ def cmd_orb(a):
                 if at is None:
                     raise ScanError("offline replay: give --at HH:MM or --now \"YYYY-MM-DD HH:MM\"")
     day, cutoff = orb_window(now, at, a.or_minutes, until, explicit_day)
-    symbols = read_symbols(a, offline_syms)
+    symbols = read_symbols(a, offline_syms, day)
     confirm = None
     if not a.offline:
         today = to_eastern(parse_now(None)).date()
@@ -1029,12 +1102,27 @@ def cmd_orb(a):
     nfailed = len([s for s in symbols if s in failed])
     as_of = "%s %s ET" % (day.isoformat(), cutoff.strftime("%H:%M"))
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "orb",
-           "as_of": as_of, "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
+           "as_of": as_of, "valid_for": day.isoformat(),
+           "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
            "unconfirmed": counts["unconfirmed"], "source": "yahoo", "or_minutes": a.or_minutes,
            "interval": "%dm" % BAR_MIN,
            "filters": {"min_price": a.min_price, "min_volume": a.min_volume}, "note": NOTE, "hits": hits}
     if a.offline:
         doc["offline"] = os.path.basename(a.offline.rstrip("/"))
+    refused = ""
+    if not counts["scanned"] and not counts["illiquid"]:
+        refused = ("NO CURRENT DATA: %s of %s charts came back and none had every 5-minute bar up to %s. "
+                   "Nothing scanned, nothing written." % ("{:,}".format(counts["fetched"]),
+                                                          "{:,}".format(len(symbols)), clock_label(cutoff)))
+        disk = file_status(a.out, day)
+        if a.json:
+            print(json.dumps(dict(doc, error=refused, watchlist_on_disk=disk or None, counts=counts,
+                                  seconds=round(time.time() - t0, 1)), indent=2))
+        else:
+            print(refused + " Try again in a few minutes.")
+            if disk:
+                print(disk)
+        return 1
     if not a.no_write:
         write_json(a.out, doc)
     if a.json:
@@ -1072,6 +1160,30 @@ def _p(x):
     return "{:,.2f}".format(x)
 
 
+def cmd_status(a):
+    """Is the watchlist on disk current? Exit 0 = yes, 1 = no list, or an outdated one."""
+    today = to_eastern(parse_now(a.now)).date()
+    if not os.path.exists(a.watchlist):
+        print("No watchlist at %s: run scan.py daily or scan.py orb." % a.watchlist)
+        return 1
+    try:
+        with open(a.watchlist, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except ValueError as e:
+        raise ScanError("%s is not valid JSON: %s" % (a.watchlist, e))
+    why = watchlist_problem(doc, today)
+    if why:
+        print("OUTDATED: %s: %s. Run a new scan." % (a.watchlist, why))
+        return 1
+    if not isinstance(doc, dict) or doc.get("created_by") != "trader-scanner":
+        print("%s is a hand-made ticker list, not a scan." % a.watchlist)
+        return 0
+    print("CURRENT: %s, mode %s, data as of %s, for the %s session, %d hits. Prices in it are from the scan, "
+          "not from now." % (a.watchlist, doc.get("mode"), doc.get("as_of"), doc.get("valid_for") or today.isoformat(),
+                             len(doc.get("hits") or [])))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Chart Scanner (trader-scanner): daily setups and opening-range breakouts.")
     sub = ap.add_subparsers(dest="cmd")
@@ -1102,6 +1214,9 @@ def main(argv=None):
 
     p = sub.add_parser("daily", help="pre-market setups from daily closes")
     common(p, 5.0, 1000000)
+    p = sub.add_parser("status", help="is the watchlist on disk still current?")
+    p.add_argument("--watchlist", default="trader/watchlist.json")
+    p.add_argument("--now", help='pretend it is this time ("2026-10-19 10:15" New York, or ...Z)')
     p = sub.add_parser("orb", help="opening-range breakouts so far today")
     common(p, 5.0, 0)
     p.add_argument("--or-minutes", type=int, default=15)
@@ -1115,7 +1230,8 @@ def main(argv=None):
         ap.print_help()
         return 1
     try:
-        return {"universe": cmd_universe, "daily": cmd_daily, "orb": cmd_orb}[a.cmd](a)
+        return {"universe": cmd_universe, "daily": cmd_daily, "orb": cmd_orb,
+                "status": cmd_status}[a.cmd](a)
     except ScanError as e:
         print("scan.py: %s" % e, file=sys.stderr)
         return 1
