@@ -104,24 +104,28 @@ close would have called RKLB a breakout the day after it fell 8 %. If every
 chart is stale, or none came back, the scan writes nothing, says what the
 `watchlist.json` on disk is, and exits 1. Say so to the user and try again later.
 
-### The Alpaca backup for missing daily closes
+### The Massive backup for missing daily closes (optional)
 
-When `ALPACA_API_KEY` and `ALPACA_SECRET_KEY` are in the environment, `daily`
-reads each stale liquid chart again from Alpaca's free plan (all US exchanges,
-split-adjusted, closed sessions only). It uses that chart only when Alpaca has
-every close Yahoo lacks and agrees with Yahoo within 1 % on every session both
-have. Then the whole chart comes from Alpaca: one chart never mixes two sources.
-Otherwise the chart stays refused. Yahoo still decides the price and volume floors.
+When `MASSIVE_API_KEY` is in the environment, `daily` reads the sessions Yahoo
+lacks from Massive (formerly Polygon.io, free Stocks Basic plan). Its grouped
+daily endpoint returns the whole market for one date in one request, so a
+one-day gap takes 3 requests however many stocks are scanned: the missing day,
+and 2 days both sources have.
 
-- Say it to the user: hits from Alpaca end in `[Alpaca]`, and the watchlist has
-  `source` on every hit plus a `backup` count.
-- **Paper keys only.** A key ID that starts with AK (live) is refused. The tool
-  only reads prices from data.alpaca.markets; it has no code for an account or an order.
-- Keys never go in the chat, `trader/config.json` or the repository. In a Claude
-  Code cloud session the user saves them as network secrets for
-  `data.alpaca.markets` (headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`); the
-  two variables then hold any placeholder, such as `network-secret`.
-- `orb` has no backup: Alpaca's free all-exchange data is 15 minutes late.
+- A gap is filled only when Yahoo and Massive agree within 1 % on both check
+  days. Any other chart stays refused, and the 21-session check runs again after.
+- At most 3 missing sessions a scan, so 5 requests, the free plan's minute. After
+  a 429 it waits 61 seconds once.
+- It never asks for today: the free plan gives a day only after it ends. A bar
+  dated another day than the one asked for is dropped.
+- Say it to the user: those hits end in `[gap from Massive]`, and the watchlist has
+  `filled_from_massive` (the dates) on the hit and a `backup` count.
+- It reads prices only. Massive is a data company, not a broker.
+- The key never goes in the chat, `trader/config.json` or the repository. In a
+  Claude Code cloud session the user saves it as a network secret for
+  `api.massive.com` (Authorization: Bearer), and `MASSIVE_API_KEY` holds any
+  placeholder, such as `network-secret`.
+- `orb` has no backup: the free plan has no data for the current day.
 - `--no-backup` turns it off.
 
 ## Old watchlists are refused
@@ -178,7 +182,7 @@ are in the calendar.
 - Partial results are said as partial: "Fetched 4,980 of 5,259 charts (279
   failed or had no data)". Never round a partial scan up to "the whole market".
 - Other price data providers, free and paid, are compared in
-  `DATA-PROVIDERS.md` in this folder. Only Alpaca's free plan is used, as above.
+  `DATA-PROVIDERS.md` in this folder. Only Massive's free plan is used, as above.
 - NYSE holidays and early closes for 2026 and 2027 (nyse.com, read 2026-10-13).
 
 ## Steps

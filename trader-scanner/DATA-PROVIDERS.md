@@ -1,7 +1,7 @@
 # US stock price data: alternatives to Yahoo Finance
 
-Compared on 2026-12-23. **Only Alpaca Basic has been added** (free, a backup for
-missing daily closes, see SKILL.md) and nothing was bought.
+Compared on 2026-12-23. **Only Massive Basic has been added** (free, an optional
+backup for missing daily closes, see SKILL.md) and nothing was bought.
 
 How far to trust it: the Yahoo rows were measured by this project. The other
 numbers come from search results that quote each provider's own pages, linked
@@ -50,10 +50,25 @@ scan needs all-exchange 5-minute bars minutes after they close.
 | Daily closes, whole universe | Alpaca Basic: many symbols a request, all exchanges, fine once 15 minutes old. Massive Basic: one call returns a whole market day | Tiingo Starter (500 symbols), Alpha Vantage (25 calls), Finnhub (no bars), Twelve Data Basic (800 credits) |
 | Opening-range breakouts, live | none. Yahoo stays, or pay | free live feeds are IEX only; Alpaca Basic's full data is 15 minutes late |
 
-**Added:** Alpaca Basic as a second source for *daily* bars, used when Yahoo
-has a gap and checked against the closes Yahoo does have. The project already
-uses Alpaca for paper trading, it costs nothing, and it covers the exact gap
-seen on Dec 22. If live opening-range scans from an official feed are wanted
+**Added: Massive Basic**, for *daily* closes only, used when Yahoo has a gap. The
+user lives in Canada and reports that Alpaca's sign-up form does not support it,
+so Alpaca Basic, the first choice here, is out. What was checked for Massive:
+
+- [Grouped daily](https://massive.com/docs/rest/stocks/aggregates/daily-market-summary):
+  one request returns open, high, low, close and volume for every US stock on one
+  date, split-adjusted by default, OTC left out. Its pages list it in every Stocks plan.
+- Free plan: 5 requests a minute, 2 years of history, end-of-day data.
+- When a day appears: its pages disagree, 8:15 PM ET or after midnight ET. Before
+  that the answer is HTTP 403. This project only asks for days before today.
+- Canada: its [support article](https://massive.com/knowledge-base/article/can-i-us-massives-data-if-i-am-not-a-us-citizen)
+  says nothing is geographically restricted, and the
+  [individual terms](https://massive.com/legal/individuals-terms-of-service) bar only
+  countries under US sanctions or embargo.
+- Those terms allow personal, non-business use by one person, 18 or older. Showing the
+  data to anyone else needs a business plan: never commit Massive's data to this public
+  repository (`trader/` is ignored by git, and the tests use made-up answers).
+
+If live opening-range scans from an official feed are wanted
 later, Alpaca Algo Trader Plus at $99 a month is the cheapest plan here whose
 own docs state live data from all US exchanges. Tiingo also offers a consolidated
 feed (price not found), and the cheaper "stated as live" plans do not say which

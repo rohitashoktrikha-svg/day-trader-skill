@@ -615,150 +615,120 @@ class Current(unittest.TestCase):
             self.assertEqual(json.load(fh)["valid_for"], "2026-10-16")
 
 
-class AlpacaBackup(unittest.TestCase):
-    """Missing Yahoo daily closes, read from Alpaca. Alpaca's answers here are made up in the shape
-    its reference documents; the Yahoo side is the real Dec 23 answer with the Dec 22 close missing."""
+class MassiveBackup(unittest.TestCase):
+    """Missing Yahoo daily closes, filled from Massive. Massive's answers here are made up in the shape of
+    its official Python client; the Yahoo side is the real Dec 23 answer with the Dec 22 close missing."""
 
     NOW = "2026-12-23 14:00"
+    GAP = D(2026, 12, 22)
 
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.wl = os.path.join(self.d, "watchlist.json")
-        self.saved = (scan.fetch_spark, scan.alpaca_get, scan.SLEEP)
-        self.env = {k: os.environ.pop(k, None) for k in scan.ALPACA_KEYS}
+        self.saved = (scan.fetch_spark, scan.massive_get, scan.SLEEP, scan.urllib.request.build_opener)
+        self.env = os.environ.pop(scan.MASSIVE_KEY, None)
         with open(NULLCLOSE, encoding="utf-8") as fh:
             self.yahoo = scan.parse_spark(fh.read())
         scan.fetch_spark = lambda *a, **k: (dict(self.yahoo), {})
-        scan.SLEEP = lambda s: None
-        self.calls = []
-        self.last = {"RKLB": 56.25, "KO": 93.0}
-        self.bars = {s: self.alpaca_rows(s) for s in self.yahoo}
-        scan.alpaca_get = self.answer
+        self.slept = []
+        scan.SLEEP = self.slept.append
+        self.market = {s: dict(scan.daily_closes(self.yahoo[s], scan.parse_now(self.NOW))) for s in self.yahoo}
+        self.market["RKLB"][self.GAP] = 56.25
+        self.market["KO"][self.GAP] = 93.0
+        self.asked = []
+        scan.massive_get = lambda day, key: self.asked.append(day) or self.grouped(day)
 
     def tearDown(self):
-        scan.fetch_spark, scan.alpaca_get, scan.SLEEP = self.saved
-        for k, v in self.env.items():
-            os.environ.pop(k, None)
-            if v is not None:
-                os.environ[k] = v
+        scan.fetch_spark, scan.massive_get, scan.SLEEP, scan.urllib.request.build_opener = self.saved
+        os.environ.pop(scan.MASSIVE_KEY, None)
+        if self.env is not None:
+            os.environ[scan.MASSIVE_KEY] = self.env
         shutil.rmtree(self.d)
 
-    def alpaca_rows(self, sym):
-        """Yahoo's own closes plus the missing one, stamped midnight New York as Alpaca does."""
-        days = dict(scan.daily_closes(self.yahoo[sym], scan.parse_now(self.NOW)))
-        days[D(2026, 12, 22)] = self.last[sym]
-        days[D(2026, 12, 23)] = 999.0   # today's bar, still in progress
-        return [{"t": scan.eastern_to_utc(DT.combine(d, datetime.time(0))).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                 "o": c, "h": c, "l": c, "c": c, "v": 1000000, "n": 10, "vw": c} for d, c in sorted(days.items())]
-
-    def answer(self, params, keys):
-        self.calls.append(params)
-        return {"bars": {s: self.bars[s] for s in params["symbols"].split(",") if s in self.bars},
-                "next_page_token": None}
-
-    def keys(self, key="PKTEST"):
-        os.environ.update(ALPACA_API_KEY=key, ALPACA_SECRET_KEY="hush")
+    def grouped(self, day, stamp=None):
+        t = ts("%s 16:00" % (stamp or day)) * 1000
+        rows = [{"T": s, "c": m[day], "o": 1, "h": 1, "l": 1, "v": 1, "vw": 1, "n": 1, "t": t}
+                for s, m in self.market.items() if day in m]
+        return {"status": "OK", "adjusted": True, "resultsCount": len(rows), "results": rows}
 
     def daily(self, *more):
         return run(["daily", "--symbols", "RKLB,KO", "--now", self.NOW, "--out", self.wl] + list(more))
 
-    def test_a_yahoo_gap_is_filled_and_said(self):
-        self.keys()
-        code, text, _ = self.daily("--json")
-        doc = json.loads(text)
+    def key(self):
+        os.environ[scan.MASSIVE_KEY] = "hush"
+
+    def test_a_gap_is_filled_in_three_requests_and_said(self):
+        self.key()
+        doc = json.loads(self.daily("--json")[1])
         self.assertNotIn("error", doc)
         self.assertEqual((doc["scanned"], doc["stale"], doc["as_of"]), (2, 0, "2026-12-22 close"))
-        self.assertEqual((doc["source"], doc["backup"]["used"]), ("yahoo+alpaca", 2))
-        self.assertTrue(all(h["source"] == "alpaca" for h in doc["hits"]))
+        self.assertEqual((doc["source"], doc["backup"]["filled"], doc["backup"]["requests"]), ("yahoo+massive", 2, 3))
+        self.assertEqual(self.asked, [self.GAP, D(2026, 12, 18), D(2026, 12, 21)])
+        for h in doc["hits"]:
+            self.assertEqual(h["filled_from_massive"], ["2026-12-22"])
+        code, text, _ = self.daily()
+        self.assertIn("Massive backup: filled 2026-12-22 in 2 of 2 charts (3 requests)", text)
+        self.assertIn("gaps from Massive", text)
         self.assertNotIn("hush", text)
-        with open(self.wl) as fh:
-            self.assertEqual(json.load(fh)["source"], "yahoo+alpaca")
-        p = self.calls[0]
-        self.assertEqual((p["timeframe"], p["adjustment"], p["feed"]), ("1Day", "split", "sip"))
-        self.assertEqual(p["end"], "2026-12-23T04:59:59Z")   # the end of Dec 22 in New York
-        text = self.daily()[1]
-        self.assertIn("Alpaca backup: 2 of 2 charts", text)
-        self.assertIn("and Alpaca", text)
 
-    def test_the_whole_chart_is_replaced_never_mixed(self):
-        self.keys()
-        self.bars["KO"][5]["c"] *= 1.004   # inside the tolerance, and a different number
-        out, rep = scan.alpaca_backup(self.yahoo, ["KO"], scan.parse_now(self.NOW), 0)
-        self.assertEqual(rep["used"], ["KO"])
-        self.assertEqual(out["KO"]["c"], [b["c"] for b in self.bars["KO"][:-1]])   # today's bar is out
-        self.assertIs(out["RKLB"], self.yahoo["RKLB"])
+    def test_only_the_gap_is_filled(self):
+        self.key()
+        now = scan.parse_now(self.NOW)
+        before = dict(scan.daily_closes(self.yahoo["KO"], now))
+        out, _ = scan.massive_backup(self.yahoo, ["KO"], {"2026-12-22": 1}, now)
+        self.assertEqual(dict(scan.daily_closes(out["KO"], now)), self.market["KO"])
+        self.assertEqual(dict(scan.daily_closes(self.yahoo["KO"], now)), before)   # the original is untouched
 
     def test_sources_that_disagree_are_refused(self):
-        self.keys()
-        for b in self.bars["RKLB"][:-10]:
-            b["c"] /= 2     # one side has adjusted a split, the other has not
-        code, text, _ = self.daily()
+        self.key()
+        self.market["RKLB"] = {d: c / 2 for d, c in self.market["RKLB"].items()}   # a split on one side only
+        text = self.daily()[1]
         self.assertIn("STALE: skipped 1 chart", text)
-        self.assertIn("for example RKLB", text)
-        self.assertIn("on Yahoo and", text)
+        self.assertRegex(text, r"refused 1 chart, for example RKLB: the 2026-12-18 close is .* on Yahoo and .* on Massive")
 
-    def test_alpaca_has_the_same_gap(self):
-        self.keys()
-        for s in self.bars:
-            del self.bars[s][-2]
+    def test_the_gap_missing_on_massive_too(self):
+        self.key()
+        for m in self.market.values():
+            del m[self.GAP]
         code, text, _ = self.daily()
-        self.assertEqual(code, 1)
-        self.assertIn("Alpaca has no close for 2026-12-22 either", text)
+        self.assertEqual((code, self.asked), (1, [self.GAP]))
+        self.assertIn("Massive has no bars for 2026-12-22", text)
         self.assertFalse(os.path.exists(self.wl))
 
-    def test_no_keys_live_keys_or_the_flag_never_call_alpaca(self):
+    def test_a_bar_from_another_day_is_never_relabeled(self):
+        self.key()
+        scan.massive_get = lambda day, key: self.grouped(D(2026, 12, 21), stamp=D(2026, 12, 21))
         code, text, _ = self.daily()
         self.assertEqual(code, 1)
-        self.assertIn("Alpaca backup is off: ALPACA_API_KEY and ALPACA_SECRET_KEY are not set", text)
-        self.keys("AKLIVE")
-        code, text, _ = self.daily()
-        self.assertEqual(code, 1)
-        self.assertIn("LIVE account key", text)
-        self.assertNotIn("AKLIVE", text)
-        self.keys()
-        self.assertNotIn("Alpaca", self.daily("--no-backup")[1])
-        self.assertEqual(self.calls, [])
+        self.assertIn("STALE", text)
         self.assertFalse(os.path.exists(self.wl))
+        for bad in ({"status": "ERROR"}, [], dict(self.grouped(self.GAP), adjusted=False)):
+            with self.assertRaises(scan.ScanError):
+                scan.parse_grouped(bad, self.GAP)
 
-    def test_complete_yahoo_charts_never_call_alpaca(self):
-        self.keys()
-        self.NOW = "2026-12-22 08:00"
-        doc = json.loads(self.daily("--json")[1])
-        self.assertEqual((self.calls, doc["source"], doc["scanned"]), ([], "yahoo", 2))
+    def test_no_key_or_the_flag_never_calls_massive(self):
+        code, text, _ = self.daily()
+        self.assertEqual(code, 1)
+        self.assertIn("Massive backup not used: MASSIVE_API_KEY is not set", text)
+        self.key()
+        self.assertNotIn("Massive", self.daily("--no-backup")[1])
+        self.NOW = "2026-12-22 08:00"   # Yahoo is complete here
+        self.assertEqual(json.loads(self.daily("--json")[1])["source"], "yahoo")
+        self.assertEqual(self.asked, [])
 
-    def test_todays_bar_waits_for_the_delay(self):
-        def last(now):
-            return scan.alpaca_last_day(scan.parse_now(now))
-        self.assertEqual(last("2026-12-23 16:10"), D(2026, 12, 22))
-        self.assertEqual(last("2026-12-23 16:30"), D(2026, 12, 23))
-        self.assertEqual(last("2026-12-24 13:30"), D(2026, 12, 24))   # the 1:00 PM close
-
-    def test_pages_are_joined_and_a_failed_page_drops_the_chart(self):
-        rows, fail = self.bars["KO"], []
-
-        def paged(params, keys):
-            if "page_token" not in params:
-                return {"bars": {"KO": rows[:30]}, "next_page_token": "p2"}
-            if fail:
-                raise scan.ScanError("Alpaca answered HTTP 500")
-            return {"bars": {"KO": rows[30:]}, "next_page_token": None}
-        scan.alpaca_get = paged
-        now = scan.parse_now(self.NOW)
-        self.assertEqual(len(scan.fetch_alpaca(["KO"], now, ("a", "b"), 0)[0]["KO"]["c"]), len(rows) - 1)
-        fail.append(1)
-        self.assertEqual(scan.fetch_alpaca(["KO"], now, ("a", "b"), 0), ({}, {"KO": "Alpaca answered HTTP 500"}))
-
-    def test_one_bad_symbol_does_not_sink_the_batch(self):
-        def picky(params, keys):
-            if "ZZZZ" in params["symbols"]:
-                raise scan.ScanError("Alpaca answered HTTP 400: invalid symbol: ZZZZ")
-            return self.answer(params, keys)
-        scan.alpaca_get = picky
-        data, failed = scan.fetch_alpaca(["KO", "ZZZZ", "RKLB"], scan.parse_now(self.NOW), ("a", "b"), 0)
-        self.assertEqual((sorted(data), list(failed)), (["KO", "RKLB"], ["ZZZZ"]))
+    def test_the_plan_stays_inside_five_requests_and_never_asks_for_today(self):
+        now = scan.parse_now("2026-12-23 17:00")
+        miss = {"2026-12-23": 900, "2026-12-22": 900, "2026-12-21": 5, "2026-12-17": 3, "2026-12-16": 1}
+        fill, check = scan.massive_plan(miss, now)
+        self.assertEqual(fill, [D(2026, 12, 17), D(2026, 12, 21), D(2026, 12, 22)])
+        self.assertEqual(check, [D(2026, 12, 15), D(2026, 12, 18)])
+        self.key()
+        rep = scan.massive_backup(self.yahoo, ["KO"], {"2026-12-23": 1}, now)[1]
+        self.assertIn("only today's close is missing", rep["off"])
+        self.assertEqual(self.asked, [])
 
     def test_the_request_and_its_errors(self):
-        seen, answers = [], []
+        seen, answers, handlers = [], [], []
 
         class Opener:
             def open(self, req, timeout=None):
@@ -768,30 +738,26 @@ class AlpacaBackup(unittest.TestCase):
                     raise a
                 return io.BytesIO(a)
 
-        def http(code, body):
-            return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body))
-        real, handlers = scan.urllib.request.build_opener, []
+        def http(code):
+            return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(b""))
         scan.urllib.request.build_opener = lambda *h: handlers.extend(h) or Opener()
-        try:
-            get = self.saved[1]
-            answers[:] = [http(429, b""), b'{"bars": {}}']
-            self.assertEqual(get({"symbols": "BRK.B"}, ("PK1", "hush")), {"bars": {}})
-            self.assertEqual(seen[0].get_method(), "GET")
-            self.assertTrue(seen[0].full_url.startswith("https://data.alpaca.markets/v2/stocks/bars?symbols=BRK.B"))
-            self.assertNotIn("hush", seen[0].full_url)
-            self.assertEqual(seen[0].get_header("Apca-api-secret-key"), "hush")
-            self.assertIn(scan._NoRedirect, handlers)
-            self.assertIsNone(scan._NoRedirect().redirect_request(seen[0], None, 302, "", {}, "https://example.com"))
-            for bad, words in ((http(403, b'{"message": "forbidden."}'), "HTTP 403: forbidden"),
-                               (http(401, b"<html>"), "keys were refused"), (b"[]", "shape"), (b"<html>", "not JSON"),
-                               (urllib.error.URLError("no route"), "could not reach Alpaca: no route")):
-                answers[:] = [bad]
-                with self.assertRaises(scan.ScanError) as cm:
-                    get({}, ("PK1", "hush"))
-                self.assertIn(words, str(cm.exception))
-                self.assertNotIn("hush", str(cm.exception))
-        finally:
-            scan.urllib.request.build_opener = real
+        get = self.saved[1]
+        answers[:] = [http(429), b'{"status": "OK"}']
+        self.assertEqual(get(self.GAP, "hush"), {"status": "OK"})
+        self.assertEqual(self.slept, [scan.MASSIVE_WAIT])
+        self.assertEqual(seen[0].full_url, "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/"
+                                           "2026-12-22?adjusted=true&include_otc=false")
+        self.assertEqual((seen[0].get_method(), seen[0].get_header("Authorization")), ("GET", "Bearer hush"))
+        self.assertIn(scan._NoRedirect, handlers)
+        self.assertIsNone(scan._NoRedirect().redirect_request(seen[0], None, 302, "", {}, "https://example.com"))
+        for bad, words in (([http(401)], "key was refused"), ([http(403)], "not released yet"),
+                           ([http(429), http(429)], "requests a minute"), ([b"<html>"], "not JSON"),
+                           ([urllib.error.URLError("no route")], "could not reach Massive: no route")):
+            answers[:] = bad
+            with self.assertRaises(scan.ScanError) as cm:
+                get(self.GAP, "hush")
+            self.assertIn(words, str(cm.exception))
+            self.assertNotIn("hush", str(cm.exception))
 
 
 class Cli(unittest.TestCase):
@@ -825,8 +791,7 @@ class Cli(unittest.TestCase):
         doc = self.read(self.wl)
         self.assertEqual((doc["mode"], doc["universe"], doc["scanned"], doc["failed"]), ("daily", 17, 2, 15))
         self.assertEqual(doc["hits"], [{"symbol": "KO", "setups": ["breakout_20d"], "price": 93.9,
-                                        "close_date": "2026-10-16", "rsi": 75.3, "volume": 3680307,
-                                        "source": "yahoo"}])
+                                        "close_date": "2026-10-16", "rsi": 75.3, "volume": 3680307}])
         self.assertEqual(doc["as_of"], "2026-10-16 close")
 
         # the reel's 10:15 scan
