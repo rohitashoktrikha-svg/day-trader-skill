@@ -180,6 +180,10 @@ yes for it in the chat. Set your brokerage tool to "Needs approval" in Claude
 own "Allow once / Deny" card is a second check. No options, margin, short
 selling or leverage unless you turn them on.
 
+**In this repository the order tools are blocked.** `.claude/settings.json` denies
+every one of them, paper included, so Claude Code here can prepare a ticket but not
+send it. Moving a tool from `deny` to `ask` is your own decision.
+
 **Paper first.** `"paper": true` is the default in `config.example.json`, and
 Alpaca's MCP server defaults to its paper account. Keys live in environment
 variables, never in the chat.

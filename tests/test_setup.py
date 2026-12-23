@@ -35,13 +35,18 @@ class Setup(unittest.TestCase):
     def test_no_personal_contact_is_committed(self):
         self.assertIn("you@example.com", read("trader", "config.json")["sec_user_agent"])
 
-    def test_order_tools_are_never_pre_approved(self):
+    def test_every_order_tool_is_blocked(self):
         s = read(".claude", "settings.json")
         p = s["permissions"]
         self.assertEqual(s["env"]["ALPACA_PAPER_TRADE"], "true")
         self.assertEqual(p.get("allow", []), [])
-        self.assertIn("mcp__alpaca__place_stock_order", p["ask"])
-        self.assertIn("mcp__alpaca__place_option_order", p["deny"])
+        self.assertEqual(p.get("ask", []), [])
+        for tool in ("place_stock_order", "replace_order_by_id", "cancel_order_by_id", "close_position",
+                     "place_option_order", "place_crypto_order", "exercise_options_position",
+                     "do_not_exercise_options_position", "close_all_positions", "cancel_all_orders",
+                     "update_account_config"):
+            self.assertIn("mcp__alpaca__" + tool, p["deny"])
+        self.assertIn({"serverUrl": "https://api.ibkr.com/*"}, s["deniedMcpServers"])
 
     def test_risk_gate_blocks_short_margin_and_options(self):
         cfg = read("trader", "config.json")

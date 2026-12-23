@@ -115,6 +115,11 @@ In Claude Code instead of Claude Desktop, keep the order tool on ask in
 `.claude/settings.json`: `"permissions": {"ask": ["mcp__alpaca__place_stock_order"]}`,
 and never put an order tool in `allow`.
 
+**In this repository every order tool is blocked.** Its own `.claude/settings.json`
+lists them all under `deny`, so Claude Code here can show a ticket but cannot send,
+change, cancel or close anything, on paper or live. Never work around that. Only the
+user can lift it, by moving a tool to `ask`.
+
 **Bracket orders on Alpaca.** `place_stock_order` takes
 `take_profit_limit_price` and `stop_loss_stop_price` (and an optional
 `stop_loss_limit_price`). When either is there, the server sets
