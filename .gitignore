@@ -1,0 +1,12 @@
+# Runtime output of the skills: watchlists, plans, orders, portfolio, broker log.
+# Only the paper-trading config is shared. Personal values go in environment
+# variables (SEC_USER_AGENT), never in trader/config.json: this repo is public.
+trader/*
+!trader/config.json
+
+.claude/settings.local.json
+.env
+.env.*
+claude_desktop_config.json
+__pycache__/
+*.pyc
