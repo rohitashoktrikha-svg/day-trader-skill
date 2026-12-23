@@ -128,7 +128,9 @@ headline is **reported**, not verified. Tags, flags and readings are
 **interpretation** by simple rules, or by Claude, and can be wrong.
 
 Old data is refused, not reused: a watchlist is good only for the session it
-was made for, and a scan with missing prices writes nothing.
+was made for, and a scan with missing prices writes nothing. An entry passes the risk
+check only with a price under 15 minutes old and an order made today, and the
+check itself expires after 15 minutes. Getting out is never blocked by this.
 
 ## The tools
 
@@ -146,6 +148,7 @@ python3 trader-entry/entry.py watch TSLA --every 30                    # bar by 
 python3 trader-exit/exit.py plan --stop or-mid --target 1R --write     # -> trader/plan.json
 python3 trader-timemachine/timemachine.py run --write                  # 10,000 replays + the history
 python3 trader-budget/size.py --write                                  # -> trader/orders.json
+python3 trader-alerts/alerts.py quote TSLA --write                     # a fresh price, required for an entry
 python3 trader-risk/check.py                                           # PASS / BLOCK per order
 python3 trader-broker/ticket.py show                                   # the tickets, READY or not
 python3 trader-alerts/alerts.py add --from-plan                        # stop, target, flat by close

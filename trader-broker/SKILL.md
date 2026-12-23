@@ -138,7 +138,8 @@ that draft orders to Needs approval too.
 ## Steps: the entry
 
 1. `ticket.py show`. Only READY tickets go to the user. A ticket that is NOT
-   READY or BLOCKED goes back to `/trader-risk`.
+   READY or BLOCKED goes back to `/trader-risk`. An entry's risk check is good
+   for 15 minutes; after that get a new price and check again.
 2. Show ONE ticket and ask: "Place this order? Reply yes or no." One order
    per question. Never offer "yes to all".
 3. Run `ticket.py approve --index N --reply "<the user's reply, word for word>"`.

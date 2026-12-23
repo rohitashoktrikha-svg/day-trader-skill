@@ -50,9 +50,9 @@ scan needs all-exchange 5-minute bars minutes after they close.
 | Daily closes, whole universe | Alpaca Basic: many symbols a request, all exchanges, fine once 15 minutes old. Massive Basic: one call returns a whole market day | Tiingo Starter (500 symbols), Alpha Vantage (25 calls), Finnhub (no bars), Twelve Data Basic (800 credits) |
 | Opening-range breakouts, live | none. Yahoo stays, or pay | free live feeds are IEX only; Alpaca Basic's full data is 15 minutes late |
 
-**Added: Massive Basic**, for *daily* closes only, used when Yahoo has a gap. The
-user lives in Canada and reports that Alpaca's sign-up form does not support it,
-so Alpaca Basic, the first choice here, is out. What was checked for Massive:
+**Added: Massive Basic**, for *daily* closes only, used when Yahoo has a gap. It
+needs no brokerage account, which Alpaca Basic does, and Alpaca's sign-up is not
+open in every country. What was checked for Massive:
 
 - [Grouped daily](https://massive.com/docs/rest/stocks/aggregates/daily-market-summary):
   one request returns open, high, low, close and volume for every US stock on one

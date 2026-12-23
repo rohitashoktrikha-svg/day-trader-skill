@@ -262,7 +262,7 @@ class Daily(unittest.TestCase):
         self.assertEqual({h["symbol"]: h["setups"] for h in hits}, self.EXPECT)
         self.assertEqual(last, D(2026, 10, 16))
         self.assertEqual(counts, {"requested": 19, "fetched": 19, "illiquid": 0, "short": 0, "stale": 0, "scanned": 19,
-                                  "missing": {}, "hits": 15})
+                                  "missing": {}, "split_suspects": [], "hits": 15})
         for sym, tag in self.REEL.items():
             self.assertIn(tag, self.EXPECT[sym], sym)
         blk = [h for h in hits if h["symbol"] == "BLK"][0]
@@ -283,6 +283,16 @@ class Daily(unittest.TestCase):
         for i, t in enumerate(s["t"]):
             if scan.ts_to_eastern(t).date() == day:
                 s["c"][i] = None
+
+    def test_an_unadjusted_split_is_refused(self):
+        now = scan.parse_now("2026-10-19 09:00")
+        for sym, k in (("BLK", 0.1), ("CI", 2.0), ("HD", 1.05)):   # reverse 1:10, forward 2:1, a 5 % dividend
+            s = self.data[sym]
+            s["c"] = [c * k if c is not None and i < len(s["c"]) - 6 else c for i, c in enumerate(s["c"])]
+        hits, counts, _ = scan.scan_daily(self.data, self.syms, now, 0, 0)
+        self.assertEqual((counts["split_suspects"], counts["scanned"]), (["BLK", "CI"], 17))
+        self.assertFalse({"BLK", "CI"} & {h["symbol"] for h in hits})
+        self.assertIn("SPLIT?: skipped 2 charts", scan.split_line(counts))
 
     def test_a_missing_last_close_is_refused(self):
         self.blank("BLK", D(2026, 10, 16))

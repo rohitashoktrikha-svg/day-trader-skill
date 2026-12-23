@@ -43,6 +43,9 @@ What blocks an entry (on top):
                 the limit price for a limit order, else the HIGHER of the plan's
                 entry and a fresh price (under 15 minutes old), so a stale plan
                 cannot understate the risk
+  old price     no price under 15 minutes old in trader/prices.json, or that price
+                is already at or past the stop
+  old order     the orders file was made on another day
   reward:risk   (target - entry) / (entry - stop) under min_reward_risk
   daily loss    the max losses at the stops of today's entries plus this one
                 over max_daily_loss_usd (win or lose, each counts in full)
@@ -370,11 +373,14 @@ def day_trades(state, today):
 
 # ---------------------------------------------------------------- the check
 
-def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=None, price_times=None):
+def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=None, price_times=None,
+          made=None):
     """Pure function. Returns {"results": [...], "pass": n, "block": n, "warnings": [...]}.
 
     now          naive UTC (default: the real clock); its New York date is "today"
-    price_times  {SYM: naive UTC time of that price}; None = every price counts as fresh"""
+    price_times  {SYM: naive UTC time of that price}; None = every price counts as fresh
+                 and none is required (the command line always passes it)
+    made         naive UTC time the orders were written; an entry from another day is blocked"""
     c = dict(DEFAULTS)
     c.update(cfg or {})
     prices = {str(k).upper(): float(v) for k, v in (prices or {}).items() if _f(v)}
@@ -501,9 +507,14 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                                 % (sym, _p(ref), _p(plan_entry), _p(ref)))
             elif sym in prices:
                 ref, ref_from = prices[sym], "stale price"
-        if plan_entry and live is None and sym in prices and price_times is not None and typ == "market":
-            warns.append("the %s price in trader/prices.json is older than %d minutes: not used"
-                         % (sym, FRESH_MINUTES))
+        if price_times is not None and live is None:
+            later.append("old price: %s %s. Run trader-alerts: alerts.py quote %s --write, then check again"
+                         % ("the %s price in trader/prices.json is older than" % sym if sym in prices
+                            else "no %s price in trader/prices.json under" % sym,
+                            "%d minutes" % FRESH_MINUTES if sym in prices else "%d minutes old" % FRESH_MINUTES, sym))
+        if made is not None and to_eastern(made).date().isoformat() != today:
+            later.append("old order: it was made on %s and today is %s in New York; plan and size it again"
+                         % (to_eastern(made).date().isoformat(), today))
         q = _f(qty)
         if notional is not None and _f(notional):
             value = _f(notional)
@@ -612,6 +623,9 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                     elif min_rr:
                         later.append("reward:risk: no target to measure it against (min_reward_risk %s)"
                                      % _num(min_rr))
+            if live and stop and (live <= stop + CENT if long else live >= stop - CENT):
+                later.append("old price: %s last %s is already at or past the stop %s: this plan is over"
+                             % (sym, _p(live), _p(stop)))
             daily = _f(c.get("max_daily_loss_usd"))
             if daily and max_loss is not None:
                 used = loss_today + batch_loss
@@ -792,7 +806,8 @@ def main(argv=None):
         pdoc = read_json(a.prices, "prices", required=False) or {}
         prices, times = load_prices(pdoc)
         state = read_json(a.state, "broker state", required=False)
-        res = check(orders, cfg, portfolio, prices, state, a.today, now, times)
+        res = check(orders, cfg, portfolio, prices, state, a.today, now, times,
+                    parse_utc(doc.get("created_at")) if isinstance(doc, dict) else None)
         if pdoc.get("as_of"):
             res["prices_as_of"] = pdoc["as_of"]
         if not a.no_write:
@@ -800,8 +815,7 @@ def main(argv=None):
             if d:
                 os.makedirs(d, exist_ok=True)
             rec = dict(res)
-            rec["checked_at"] = datetime.datetime.now(datetime.timezone.utc).replace(
-                microsecond=0, tzinfo=None).strftime("%Y-%m-%dT%H:%M:%SZ")
+            rec["checked_at"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")  # trader-broker refuses an old check
             rec["orders_file"] = a.orders
             tmp = a.out + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:

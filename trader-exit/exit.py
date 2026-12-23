@@ -581,6 +581,9 @@ def build_plan(a, now_utc):
             raise PlanError("date wants YYYY-MM-DD, not %r" % info["date"])
     else:
         day = to_eastern(now_utc).date()
+    if info["source"] != "flags" and not a.date and day != to_eastern(now_utc).date():
+        raise PlanError("%s is from %s and today is %s in New York: run /trader-entry again (or give --date %s to "
+                        "study that day)" % (info["source"], day, to_eastern(now_utc).date(), day))
     entry_time = parse_clock(info["entry_time"], "the entry time") if info["entry_time"] else None
     atr = atr_n = None
     if stop_rule == "atr":

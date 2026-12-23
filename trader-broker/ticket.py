@@ -312,6 +312,9 @@ def latest(state, fp, today):
     return found
 
 
+CHECK_MINUTES = 15   # an entry's risk check is good this long, like the price it used
+
+
 def risk_verdict(risk, fp, today):
     if not risk:
         return None, "trader-risk has not checked these orders (run check.py)"
@@ -323,7 +326,21 @@ def risk_verdict(risk, fp, today):
     return None, "this exact order was not in the last risk check (it changed or is new); run check.py again"
 
 
-def status_of(order, risk, state, today):
+def old_check(order, rv, risk, now):
+    """Why this risk check is too old for an entry, or "". Getting out never waits for this."""
+    if kind_of(order, rv) != "entry":
+        return ""
+    try:
+        at = datetime.datetime.strptime(str(risk.get("checked_at")), "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return "the risk check does not say when it ran; run check.py again"
+    if not -60 <= (now - at).total_seconds() <= CHECK_MINUTES * 60:
+        return "the risk check is from %s New York, over %d minutes ago: get a new price and run check.py again" % (
+            to_eastern(at).strftime("%H:%M"), CHECK_MINUTES)
+    return ""
+
+
+def status_of(order, risk, state, today, now):
     """(ready, label, risk_result)"""
     fp = fingerprint(order)
     rv, why = risk_verdict(risk, fp, today)
@@ -337,6 +354,9 @@ def status_of(order, risk, state, today):
         if st == "approved":
             return False, "APPROVED by you at %s, waiting for the place_stock_order call" % rec.get("at"), rv
         return False, "DONE: %s at %s" % (st, rec.get("at")), rv
+    why = old_check(order, rv, risk, now)
+    if why:
+        return False, "NOT READY: " + why, rv
     return True, "READY: trader-risk PASS, waiting for your yes", rv
 
 
@@ -349,8 +369,8 @@ def kind_of(order, rv):
 
 # ---------------------------------------------------------------- rendering
 
-def render(order, idx, total, cfg, risk, state, today):
-    ready, label, rv = status_of(order, risk, state, today)
+def render(order, idx, total, cfg, risk, state, today, now):
+    ready, label, rv = status_of(order, risk, state, today, now)
     broker = str(cfg.get("broker", "alpaca")).lower()
     paper = cfg.get("paper", True)
     acct = "PAPER account" if paper else "LIVE ACCOUNT, REAL MONEY"
@@ -379,8 +399,8 @@ def render(order, idx, total, cfg, risk, state, today):
     return "\n".join(lines), ready
 
 
-def ticket_json(order, idx, cfg, risk, state, today):
-    ready, label, rv = status_of(order, risk, state, today)
+def ticket_json(order, idx, cfg, risk, state, today, now):
+    ready, label, rv = status_of(order, risk, state, today, now)
     loss, stop = max_loss(order)
     return {"index": idx, "ready": ready, "status": label, "plain": plain(order),
             "fingerprint": fingerprint(order), "paper": bool(cfg.get("paper", True)),
@@ -483,12 +503,12 @@ def cmd_show(a):
     orders, cfg, risk, state, today, now = _load(a)
     picks = [(a.index, _pick(orders, a.index))] if a.index else list(enumerate(orders, 1))
     if a.json:
-        out = [ticket_json(o, i, cfg, risk, state, today) for i, o in picks]
+        out = [ticket_json(o, i, cfg, risk, state, today, now) for i, o in picks]
         print(json.dumps(out[0] if a.index else out, indent=2))
         return 0 if any(t["ready"] for t in out) else 1
     blocks, any_ready = [], False
     for i, o in picks:
-        text, ready = render(o, i, len(orders), cfg, risk, state, today)
+        text, ready = render(o, i, len(orders), cfg, risk, state, today, now)
         blocks.append(text)
         any_ready = any_ready or ready
     print("\n\n".join(blocks))
@@ -500,7 +520,7 @@ def cmd_show(a):
 def cmd_approve(a):
     orders, cfg, risk, state, today, now = _load(a)
     order = _pick(orders, a.index)
-    ready, label, rv = status_of(order, risk, state, today)
+    ready, label, rv = status_of(order, risk, state, today, now)
     if not ready:
         raise TicketError("order %d is not ready: %s" % (a.index, label))
     ok, why = parse_yes(a.reply, order, [o.get("symbol", "") for o in orders])

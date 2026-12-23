@@ -104,6 +104,7 @@ SLEEP = time.sleep  # tests swap this out
 BAR_MIN = 5
 MAX_CONFIRM = 200   # stage-2 v8 charts per orb scan, most traded first
 MIN_DAILY_BARS = 30
+SPLIT_JUMP = 1.8     # a close this many times the one before, or the inverse, looks like an unadjusted split
 SETUP_SESSIONS = 21  # the last close and the 20 before it: what the daily setups compare
 MASSIVE_GROUPED = "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/"  # + date: prices only
 MASSIVE_KEY = "MASSIVE_API_KEY"
@@ -632,10 +633,11 @@ def scan_daily(data, symbols, now_utc, min_price, min_volume, stale=None):
     A chart with no close for any of the last SETUP_SESSIONS sessions is not scanned:
     its last close is old, or its 20-day levels skip a day. It is counted in
     counts["stale"], and counts["missing"] says how many charts lack each date.
+    A chart with a one-day jump like an unadjusted split goes to counts["split_suspects"].
     Pass a list as `stale` to collect those symbols."""
     hits, dates = [], {}
     counts = {"requested": len(symbols), "fetched": 0, "illiquid": 0, "short": 0, "stale": 0, "scanned": 0,
-              "missing": {}}
+              "missing": {}, "split_suspects": []}
     needed = completed_sessions(now_utc, SETUP_SESSIONS)
     for sym in symbols:
         s = data.get(sym)
@@ -662,6 +664,9 @@ def scan_daily(data, symbols, now_utc, min_price, min_volume, stale=None):
                 stale.append(sym)
             for g in gaps:
                 counts["missing"][g] = counts["missing"].get(g, 0) + 1
+            continue
+        if any(max(x / y, y / x) >= SPLIT_JUMP for (_, x), (_, y) in zip(bars, bars[1:]) if x > 0 and y > 0):
+            counts["split_suspects"].append(sym)   # Yahoo can be weeks late adjusting a split
             continue
         counts["scanned"] += 1
         d_last = bars[-1][0]
@@ -1121,6 +1126,14 @@ def stale_line(counts):
         ", ..." if len(miss) > len(worst) else "")
 
 
+def split_line(counts):
+    """One plain line on the charts refused for a jump that looks like a split."""
+    s = counts["split_suspects"]
+    return ("SPLIT?: skipped %d chart%s with a one-day jump of %gx or more, either way, which can be a split Yahoo "
+            "has not adjusted (%s%s)." % (len(s), "" if len(s) == 1 else "s", SPLIT_JUMP, ", ".join(s[:5]),
+                                         ", ..." if len(s) > 5 else ""))
+
+
 def cmd_daily(a):
     t0 = time.time()
     now = parse_now(a.now)
@@ -1149,7 +1162,7 @@ def cmd_daily(a):
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "daily",
            "as_of": as_of, "valid_for": next_session(now).isoformat(),
            "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
-           "stale": counts["stale"],
+           "stale": counts["stale"], "split_suspects": counts["split_suspects"],
            "source": "yahoo+massive" if filled else "yahoo",
            "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
            "note": NOTE, "hits": hits}
@@ -1162,6 +1175,8 @@ def cmd_daily(a):
     refused = ""
     if counts["scanned"] == 0 and counts["stale"]:
         refused = "%s Nothing scanned, nothing written: a setup on old closes can be false." % stale_line(counts)
+    elif counts["scanned"] == 0 and counts["split_suspects"]:
+        refused = "%s Nothing scanned, nothing written." % split_line(counts)
     elif not counts["fetched"]:
         refused = "NO DATA: none of the %s charts came back. Nothing scanned, nothing written." % (
             "{:,}".format(len(symbols)))
@@ -1193,6 +1208,8 @@ def cmd_daily(a):
                            "{:,}".format(counts["scanned"])))
     if counts["stale"]:
         print(stale_line(counts))
+    if counts["split_suspects"]:
+        print(split_line(counts))
     for ln in backup_lines(backup) if backup else []:
         print(ln)
     if hits:

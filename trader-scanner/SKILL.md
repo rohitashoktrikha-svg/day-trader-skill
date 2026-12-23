@@ -104,6 +104,12 @@ close would have called RKLB a breakout the day after it fell 8 %. If every
 chart is stale, or none came back, the scan writes nothing, says what the
 `watchlist.json` on disk is, and exits 1. Say so to the user and try again later.
 
+A chart whose close jumps 1.8 times or more in a day, up or down, is skipped on a
+`SPLIT?:` line: Yahoo can take weeks to adjust old closes for a split, and that looks
+like a breakout or a crash. On Dec 23 2026, 7 of 75 recent splits were still
+unadjusted. A real move that big is skipped too. Small splits (3 for 2, a 5 % stock
+dividend) are not caught: check the news before trusting a setup.
+
 ### The Massive backup for missing daily closes (optional)
 
 When `MASSIVE_API_KEY` is in the environment, `daily` reads the sessions Yahoo
@@ -114,8 +120,10 @@ and 2 days both sources have.
 
 - A gap is filled only when Yahoo and Massive agree within 1 % on both check
   days. Any other chart stays refused, and the 21-session check runs again after.
-- At most 3 missing sessions a scan, so 5 requests, the free plan's minute. After
-  a 429 it waits 61 seconds once.
+- At most 3 missing sessions a scan, so 5 requests, the free plan's minute. A
+  request that gets a 429 is retried once, after 61 seconds, so one scan never
+  sends more than 5 in a minute. Two scans at once can: the 429 answers slow or
+  stop the backup, and the charts stay refused.
 - It never asks for today: the free plan gives a day only after it ends. A bar
   dated another day than the one asked for is dropped.
 - Say it to the user: those hits end in `[gap from Massive]`, and the watchlist has
