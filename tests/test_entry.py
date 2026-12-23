@@ -18,6 +18,7 @@ import shutil
 import tempfile
 import unittest
 import urllib.error
+from unittest import mock
 from contextlib import redirect_stdout, redirect_stderr
 
 from _load import load, FIX, ROOT
@@ -350,7 +351,9 @@ class Network(unittest.TestCase):
 
     def test_still_busy_is_one_plain_error(self):
         self.answers(429, 429, 429, 429)
-        code, out, err = run(["check", "TSLA", "--now", "2026-10-19 10:15"])
+        # the range is picked from the real date, so a fixed --now ages out of Yahoo's 60 days
+        with mock.patch.object(entry, "chart_range", return_value="1d"):
+            code, out, err = run(["check", "TSLA", "--now", "2026-10-19 10:15"])
         self.assertEqual(code, 1)
         self.assertIn("HTTP 429", err)
         self.assertNotIn("Traceback", err)
