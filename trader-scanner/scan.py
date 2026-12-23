@@ -90,6 +90,7 @@ SLEEP = time.sleep  # tests swap this out
 BAR_MIN = 5
 MAX_CONFIRM = 200   # stage-2 v8 charts per orb scan, most traded first
 MIN_DAILY_BARS = 30
+SETUP_SESSIONS = 21  # the last close and the 20 before it: what the daily setups compare
 DEFAULT_UNIVERSE = "trader/universe.txt"
 NOTE = "A scan is a list of charts that match a rule, not a list of stocks to buy."
 
@@ -513,6 +514,18 @@ def daily_closes(series, now_utc):
     return sorted(out.items())
 
 
+def completed_sessions(now_utc, n):
+    """The last n sessions (dates, oldest first) that have closed by now."""
+    now = to_eastern(now_utc)
+    d, out = now.date(), []
+    while len(out) < n:
+        s = session(d)
+        if s and (d < now.date() or now.time() >= s[1]):
+            out.append(d)
+        d -= datetime.timedelta(days=1)
+    return out[::-1]
+
+
 def find_setups(closes):
     """closes (oldest first, >= 30) -> (setup keys, numbers)."""
     c = closes
@@ -540,9 +553,14 @@ def find_setups(closes):
 
 
 def scan_daily(data, symbols, now_utc, min_price, min_volume):
-    """Pure. data = {SYM: series}. Returns (hits, counts, last_date)."""
+    """Pure. data = {SYM: series}. Returns (hits, counts, last_date).
+    A chart with no close for any of the last SETUP_SESSIONS sessions is not scanned:
+    its last close is old, or its 20-day levels skip a day. It is counted in
+    counts["stale"], and counts["missing"] says how many charts lack each date."""
     hits, dates = [], {}
-    counts = {"requested": len(symbols), "fetched": 0, "illiquid": 0, "short": 0, "scanned": 0}
+    counts = {"requested": len(symbols), "fetched": 0, "illiquid": 0, "short": 0, "stale": 0, "scanned": 0,
+              "missing": {}}
+    needed = completed_sessions(now_utc, SETUP_SESSIONS)
     for sym in symbols:
         s = data.get(sym)
         if not s:
@@ -559,6 +577,13 @@ def scan_daily(data, symbols, now_utc, min_price, min_volume):
             continue
         if len(bars) < MIN_DAILY_BARS:
             counts["short"] += 1
+            continue
+        have = {d for d, _ in bars}
+        gaps = [d.isoformat() for d in needed if d not in have]
+        if gaps:
+            counts["stale"] += 1
+            for g in gaps:
+                counts["missing"][g] = counts["missing"].get(g, 0) + 1
             continue
         counts["scanned"] += 1
         d_last = bars[-1][0]
@@ -880,6 +905,16 @@ def cmd_universe(a):
     return 0 if kept else 1
 
 
+def stale_line(counts):
+    """One plain line on the charts refused for missing closes."""
+    n, miss = counts["stale"], counts["missing"]
+    worst = sorted(sorted(miss), key=lambda d: -miss[d])[:3]
+    return "STALE: skipped %s chart%s with missing daily closes (%s%s)." % (
+        "{:,}".format(n), "" if n == 1 else "s",
+        ", ".join("%s: %s" % (d, "{:,}".format(miss[d])) for d in worst),
+        ", ..." if len(miss) > len(worst) else "")
+
+
 def cmd_daily(a):
     t0 = time.time()
     now = parse_now(a.now)
@@ -897,15 +932,23 @@ def cmd_daily(a):
     as_of = ("%s close" % last_date.isoformat()) if last_date else None
     doc = {"created_by": "trader-scanner", "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "mode": "daily",
            "as_of": as_of, "universe": len(symbols), "scanned": counts["scanned"], "failed": nfailed,
+           "stale": counts["stale"],
            "source": "yahoo", "filters": {"min_price": a.min_price, "min_volume": a.min_volume},
            "note": NOTE, "hits": hits}
     if a.offline:
         doc["offline"] = os.path.basename(a.offline.rstrip("/"))
-    if not a.no_write:
+    refused = counts["stale"] > 0 and counts["scanned"] == 0
+    if not a.no_write and not refused:
         write_json(a.out, doc)
     if a.json:
+        if refused:
+            doc["error"] = stale_line(counts) + " Nothing scanned, nothing written."
         print(json.dumps(dict(doc, counts=counts, seconds=round(time.time() - t0, 1)), indent=2))
         return 0 if hits else 1
+    if refused:
+        print("%s Nothing scanned, nothing written: a setup on old closes can be false. "
+              "Try again later." % stale_line(counts))
+        return 1
     local = to_eastern(now)
     print("Daily scan, %s ET, closes through %s (Yahoo spark, daily closes only)." % (
         local.strftime("%a %Y-%m-%d %H:%M"), last_date.isoformat() if last_date else "nothing"))
@@ -916,6 +959,8 @@ def cmd_daily(a):
                            "{:,}".format(a.min_volume),
                            (", %d had under %d days" % (counts["short"], MIN_DAILY_BARS)) if counts["short"] else "",
                            "{:,}".format(counts["scanned"])))
+    if counts["stale"]:
+        print(stale_line(counts))
     if hits:
         per = [(k, sum(1 for h in hits if k in h["setups"])) for k, _ in SETUPS]
         print("%d chart%s matched a setup: %s." % (len(hits), "" if len(hits) == 1 else "s",

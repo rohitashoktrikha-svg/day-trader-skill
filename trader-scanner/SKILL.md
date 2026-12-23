@@ -47,7 +47,7 @@ reason is one plain line).
 | file | what |
 | --- | --- |
 | `trader/universe.txt` | written by `universe`: one `SYMBOL\|Name` a line, read by `daily` and `orb` |
-| `trader/watchlist.json` | written by `daily` and `orb`: `mode`, `as_of`, `universe`, `scanned`, `failed`, `hits[]`. trader-news and trader-entry read `hits[].symbol` |
+| `trader/watchlist.json` | written by `daily` and `orb`: `mode`, `as_of`, `universe`, `scanned`, `failed`, `stale` (daily), `hits[]`. trader-news and trader-entry read `hits[].symbol` |
 | `trader/config.json` | read by `orb`: `no_entries_after` (default 15:30) |
 
 ## The universe
@@ -94,6 +94,14 @@ lows:
 | `reclaim_ma20` | the close before was under its 20-day average, the last close is above it |
 | `oversold` | RSI 14 (Wilder) under 30 |
 | `oversold_bounce` | RSI 14 was under 30 yesterday and today closed up |
+
+Missing closes are refused, never papered over. A chart must have a close for
+each of the last 21 completed sessions (NYSE calendar), or it is skipped and
+counted on a `STALE:` line with the dates that are missing. On Dec 23 2026
+Yahoo's Dec 22 close was null for all three charts checked, and a scan on the Dec 21
+close would have called RKLB a breakout the day after it fell 8 %. If every
+chart is stale, the scan writes nothing (the old `watchlist.json` stays: do not
+use it as today's) and exits 1. Say so to the user and try again later.
 
 A closing-high breakout fires more often than an intraday-high one (KO on
 Oct 16 broke its 20-day closing high, not its 20-day intraday high). Hits are

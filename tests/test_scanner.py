@@ -260,8 +260,8 @@ class Daily(unittest.TestCase):
         hits, counts, last = scan.scan_daily(self.data, self.syms, scan.parse_now("2026-10-19 09:00"), 0, 0)
         self.assertEqual({h["symbol"]: h["setups"] for h in hits}, self.EXPECT)
         self.assertEqual(last, D(2026, 10, 16))
-        self.assertEqual(counts, {"requested": 19, "fetched": 19, "illiquid": 0, "short": 0, "scanned": 19,
-                                  "hits": 15})
+        self.assertEqual(counts, {"requested": 19, "fetched": 19, "illiquid": 0, "short": 0, "stale": 0, "scanned": 19,
+                                  "missing": {}, "hits": 15})
         for sym, tag in self.REEL.items():
             self.assertIn(tag, self.EXPECT[sym], sym)
         blk = [h for h in hits if h["symbol"] == "BLK"][0]
@@ -275,6 +275,45 @@ class Daily(unittest.TestCase):
         self.assertEqual(bars[-1], (D(2026, 10, 16), 354.7200012207031))
         bars = scan.daily_closes(self.data["TSLA"], scan.parse_now("2026-10-19 16:00"))
         self.assertEqual(bars[-1], (D(2026, 10, 19), 365.7950134277344))
+
+    def blank(self, sym, day):
+        """Yahoo's Dec 22 2026 fault: the bar is there, its close is null."""
+        s = self.data[sym]
+        for i, t in enumerate(s["t"]):
+            if scan.ts_to_eastern(t).date() == day:
+                s["c"][i] = None
+
+    def test_a_missing_last_close_is_refused(self):
+        self.blank("BLK", D(2026, 10, 16))
+        hits, counts, last = scan.scan_daily(self.data, self.syms, scan.parse_now("2026-10-19 09:00"), 0, 0)
+        self.assertNotIn("BLK", [h["symbol"] for h in hits])
+        self.assertEqual((counts["stale"], counts["scanned"], counts["hits"]), (1, 18, 14))
+        self.assertEqual(counts["missing"], {"2026-10-16": 1})
+        self.assertEqual(last, D(2026, 10, 16))
+
+    def test_a_hole_inside_the_window_is_refused_an_older_one_is_not(self):
+        now = scan.parse_now("2026-10-19 09:00")
+        needed = scan.completed_sessions(now, scan.SETUP_SESSIONS)
+        self.assertEqual((len(needed), needed[-1]), (21, D(2026, 10, 16)))
+        self.blank("BLK", needed[0])
+        self.blank("CI", scan.completed_sessions(now, 22)[0])
+        hits, counts, _ = scan.scan_daily(self.data, ["BLK", "CI"], now, 0, 0)
+        self.assertEqual((counts["stale"], counts["scanned"]), (1, 1))
+        self.assertEqual([h["symbol"] for h in hits], ["CI"])
+
+    def test_charts_that_stop_early_are_refused(self):
+        _, counts, last = scan.scan_daily(self.data, self.syms, scan.parse_now("2026-10-21 09:00"), 0, 0)
+        self.assertEqual((counts["stale"], counts["scanned"], last), (19, 0, None))
+        self.assertEqual(counts["missing"], {"2026-10-20": 19})
+
+    def test_completed_sessions_follow_the_calendar(self):
+        def last(now, n=1):
+            return scan.completed_sessions(scan.parse_now(now), n)
+        self.assertEqual(last("2026-10-19 15:59"), [D(2026, 10, 16)])     # Monday, still open
+        self.assertEqual(last("2026-10-19 16:00"), [D(2026, 10, 19)])
+        self.assertEqual(last("2026-12-24 12:59"), [D(2026, 12, 23)])
+        self.assertEqual(last("2026-12-24 13:00"), [D(2026, 12, 24)])     # early close
+        self.assertEqual(last("2026-12-28 09:00", 2), [D(2026, 12, 23), D(2026, 12, 24)])  # Christmas, weekend
 
     def test_half_day_bar_completes_at_one(self):
         s = {"t": [ts("2026-11-25 09:30"), ts("2026-11-27 09:30")], "c": [10.0, 11.0], "meta": {}}
@@ -632,6 +671,24 @@ class Cli(unittest.TestCase):
         code, text, _ = run(["daily", "--offline", DAILY, "--limit", "3", "--now", "2026-10-19 09:00", "--json",
                              "--no-write", "--min-volume", "0"])
         self.assertEqual(json.loads(text)["universe"], 3)
+
+    def test_daily_refuses_stale_closes_and_keeps_the_old_watchlist(self):
+        out = os.path.join(self.d, "watchlist.json")
+        with open(out, "w") as fh:
+            fh.write("untouched")
+        args = ["daily", "--offline", DAILY, "--now", "2026-10-21 09:00", "--min-volume", "0", "--min-price", "0",
+                "--out", out]
+        code, text, _ = run(args)
+        self.assertEqual(code, 1)
+        self.assertIn("STALE: skipped 19 charts with missing daily closes (2026-10-20: 19).", text)
+        self.assertIn("nothing written", text)
+        code, text, _ = run(args + ["--json"])
+        self.assertEqual(code, 1)
+        doc = json.loads(text)
+        self.assertEqual((doc["hits"], doc["stale"], doc["as_of"]), ([], 19, None))
+        self.assertIn("STALE", doc["error"])
+        with open(out) as fh:
+            self.assertEqual(fh.read(), "untouched")
 
     def test_daily_json(self):
         code, text, _ = run(["daily", "--offline", DAILY, "--now", "2026-10-19 09:00", "--json", "--no-write",
