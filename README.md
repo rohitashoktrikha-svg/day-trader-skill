@@ -166,6 +166,13 @@ for the 60 days to October 19 2026, the 10:15 AM opening-range scan, Yahoo's
 TSLA headlines that morning, the House Clerk's 2026 index, real PTR text and
 real XBRL facts. They reproduce every number in the example above.
 
+## The dashboard
+
+`dashboard/` turns the skills' output into one private web page: the whole market
+in a treemap, sector rotation, ranked activity, your holdings, candlestick charts,
+setups and news. A scheduled Claude session refreshes it. The code is here, the data
+never is. See [dashboard/README.md](dashboard/README.md).
+
 ## Fine print
 
 **Not financial advice.** This is software that reads public data and does

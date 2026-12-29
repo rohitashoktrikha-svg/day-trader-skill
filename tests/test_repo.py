@@ -27,6 +27,8 @@ def frontmatter(path):
 def every_text_file():
     for base, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
+        if base == os.path.join(ROOT, "trader") and "dashboard" in dirs:
+            dirs.remove("dashboard")   # git-ignored dashboard output (real headlines), never committed
         for f in files:
             if f.endswith((".md", ".py", ".json", ".csv", ".txt", ".xml")) or f == "LICENSE":
                 yield os.path.join(base, f)
@@ -72,9 +74,9 @@ class Repo(unittest.TestCase):
         self.assertEqual(found, sorted(SKILLS))
 
     def test_root_matches_the_reel(self):
-        # .claude and trader are this project's own setup and runtime output, not part of the pack
+        # .claude, dashboard and trader are this project's own setup, page and runtime output, not part of the pack
         root = sorted(d for d in os.listdir(ROOT) if not d.startswith(".git")
-                      and d not in (".claude", "trader", ".pytest_cache"))
+                      and d not in (".claude", "dashboard", "trader", ".pytest_cache"))
         self.assertEqual(root, sorted([".claude-plugin", "LICENSE", "README.md", "tests"] + SKILLS))
 
     def test_frontmatter_name_and_description(self):
