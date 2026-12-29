@@ -416,6 +416,20 @@ class Publishing(unittest.TestCase):
             publish.report_doc(ok, live, now)
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_position_size_never_risks_more_than_the_limit(self):
+        with open(os.path.join(ROOT, "dashboard", "page", "index.html"), encoding="utf-8") as fh:
+            js = fh.read().split("// SIZING-START")[1].split("// SIZING-END")[0]
+        calls = "sizing(50,10,8,14),sizing(5,1.1,1,null),sizing(50,10,8.5),sizing(1,10,8),sizing(50,8,10),sizing(50,10,8,9),sizing(NaN,10,8)"
+        p = subprocess.run(["node", "-e", js + "console.log(JSON.stringify([%s]))" % calls],
+                           stdout=subprocess.PIPE, check=True)
+        a, b, c, tiny, upside, low, blank = json.loads(p.stdout.decode())
+        self.assertEqual((a["n"], a["most"], a["rr"]), (25, 50, 2))
+        self.assertEqual(b["n"], 50)                      # 0.1 is not exact in floating point
+        self.assertEqual((c["n"], "rr" in c), (33, False))
+        self.assertEqual(tiny["n"], 0)
+        self.assertTrue(all("why" in x and "n" not in x for x in (upside, low, blank)))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_buy_and_sell_signals_use_only_earlier_days(self):
         with open(os.path.join(ROOT, "dashboard", "page", "index.html"), encoding="utf-8") as fh:
             js = fh.read().split("// SIGNALS-START")[1].split("// SIGNALS-END")[0]
@@ -494,7 +508,10 @@ class Page(unittest.TestCase):
             self.assertIn(must, self.html)
 
     def test_the_page_calls_no_outside_host(self):
-        hosts = set(re.findall(r'https://([a-z0-9.\-]+)', self.html))
+        # A link the reader may click loads nothing by itself, but it must open without access to this page.
+        link = r'<a href="https://([a-z0-9.\-]+)[^"]*" target="_blank" rel="noopener">'
+        self.assertLessEqual(set(re.findall(link, self.html)), {"www.investor.gov", "www.fidelity.com"})
+        hosts = set(re.findall(r'https://([a-z0-9.\-]+)', re.sub(link, "", self.html)))
         self.assertLessEqual(hosts, {"fonts.googleapis.com", "fonts.gstatic.com"})
         self.assertNotRegex(self.html, r"\bfetch\(|XMLHttpRequest|WebSocket")
 

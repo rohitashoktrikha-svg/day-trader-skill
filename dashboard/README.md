@@ -95,3 +95,8 @@ The page works these out from the stored daily bars. Buy: a close above the high
 the 20 days before it. Sell: a close below the lowest close of the 10 days before it. Each day
 sees only earlier days, and results assume the next day's open, with no costs or taxes. It is a
 fixed research rule: the page shows its own record, losses included, and sends no order.
+
+## Learn page
+
+Six beginner lessons. Every example is picked from the live holdings by a fixed condition, so no
+ticker or position is written in this repository. The calculator runs in the page and saves nothing.
