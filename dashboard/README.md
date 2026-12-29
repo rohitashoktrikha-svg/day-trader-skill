@@ -88,3 +88,10 @@ Then build with `--holdings` and `--watch`, and plan with `publish.py plan --fir
 ## Tests
 
 `python3 -m unittest discover -s tests` runs everything offline, on made-up data.
+
+## Buy and sell lines
+
+The page works these out from the stored daily bars. Buy: a close above the highest close of
+the 20 days before it. Sell: a close below the lowest close of the 10 days before it. Each day
+sees only earlier days, and results assume the next day's open, with no costs or taxes. It is a
+fixed research rule: the page shows its own record, losses included, and sends no order.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Market desk</title>
-<meta name="claude:search" content="A dark stock market dashboard: an intraday tape that fans every big stock out from its previous close, a treemap, sector rotation, ranked activity tables, candlestick charts, a portfolio heatmap and research from trading skills. Search a ticker, filter by sector, open a stock for its levels, pressure estimate and scenarios. Green is up, red is down, gray is neutral or not available.">
+<meta name="claude:search" content="A dark stock market dashboard: an intraday tape that fans every big stock out from its previous close, a treemap, sector rotation, ranked activity tables, candlestick charts, buy and sell signal charts for each holding, a portfolio heatmap and research from trading skills. Search a ticker, filter by sector, open a stock for its levels, pressure estimate and scenarios. Green is up, red is down, gray is neutral or not available.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@500;700;800&display=swap">
@@ -77,9 +77,12 @@ dialog::backdrop{background:#000c}
 .bar2{display:flex;justify-content:space-between;gap:14px;align-items:start}
 .price{font:800 44px/1 var(--num)}
 dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:14px 0}dt{font-size:13.5px;color:var(--dim)}dd{margin:0;font:700 20px/1.15 var(--num)}
+.sigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:34px 36px}.sig p{margin:8px 0;font-size:15px}.sig h3{font-size:24px}.sig .tk{font-size:24px}.sig .head{margin:0}
+.srow{display:grid;grid-template-columns:76px 84px 74px minmax(0,1fr) 74px;gap:10px;align-items:center;padding:5px 0;font-size:15px;font-variant-numeric:tabular-nums}.srow .tag{margin:0;text-align:center}.srow>:nth-child(3){text-align:right}
+.rng{position:relative;height:18px;background:var(--flatbg)}.rng i{position:absolute;top:0;bottom:0}.rng u{position:absolute;top:-3px;bottom:-3px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 0 2px var(--bg)}
 #edit input{width:120px}textarea{width:100%;min-height:120px}
 [hidden]{display:none!important}
-@media(max-width:820px){#tape{display:block}#tape canvas{height:440px;bottom:auto}#plot{min-height:440px}.map{height:760px}.row{grid-template-columns:92px minmax(0,1fr) 70px}th,td{padding:8px 7px}}
+@media(max-width:820px){#tape{display:block}#tape canvas{height:440px;bottom:auto}#plot{min-height:440px}.map{height:760px}.srow{grid-template-columns:62px 72px 62px minmax(0,1fr) 62px;gap:6px;font-size:14px}.srow .tag{padding:1px 3px}.row{grid-template-columns:92px minmax(0,1fr) 70px}th,td{padding:8px 7px}}
 </style>
 </head>
 <body>
@@ -87,7 +90,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12
 <div class="top"><div><h1>Market desk</h1><p class="dim" id="lead">Reading the latest saved refresh.</p></div>
 <form id="find" role="search"><label class="dim" for="q">Find a stock</label><br><input id="q" list="syms" autocomplete="off" placeholder="Ticker, such as NVDA" size="20"><datalist id="syms"></datalist> <button>Open</button></form></div>
 <div class="stamps" id="stamps"></div>
-<nav aria-label="Views"><a href="#market">Market</a><a href="#portfolio">Portfolio</a><a href="#activity">Stock search</a><a href="#setups">Setups and skills</a><a href="#news">News and filings</a><a href="#method">Data and method</a></nav>
+<nav aria-label="Views"><a href="#market">Market</a><a href="#portfolio">Portfolio</a><a href="#signals">Buy and sell</a><a href="#activity">Stock search</a><a href="#setups">Setups and skills</a><a href="#news">News and filings</a><a href="#method">Data and method</a></nav>
 </div></header>
 <div class="warn" id="warn" role="status"></div>
 <main class="wrap" id="main"><section><p id="wait">Loading the private data for this page.</p></section></main>
@@ -97,7 +100,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12
 {
 const $=i=>document.getElementById(i),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=x=>typeof x==='number'&&isFinite(x),NA='<span class="na">N/A</span>';
-const S={},ui={view:'market',list:'gainers',color:'chg',sector:'',range:126,mode:'daily',scr:{q:'',sec:'',cond:'all',sort:'dv',dir:-1,page:0},news:{tk:'',fact:false},per:126,draft:null};
+const S={},ui={view:'market',list:'gainers',color:'chg',sector:'',range:126,mode:'daily',scr:{q:'',sec:'',cond:'all',sort:'dv',dir:-1,page:0},news:{tk:'',fact:false},per:126,sper:126,draft:null};
 let pos=null,posReady=false,db=null,open=null;
 // ---------- words and numbers
 const fx=(x,n=2)=>num(x)?x.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n}):NA;
@@ -193,6 +196,48 @@ function drawFlow(){const el=$('flow');if(!el)return;const W=el.clientWidth,H=43
  const tot={up:0,flat:0,down:0};F.forEach(f=>{for(const k in tot)tot[k]+=f[k]});const R={};let ry=22;const g2=(H-30-T*sc)/2;for(const k of['up','flat','down']){R[k]={y:ry,c:ry};ry+=tot[k]*sc+g2}
  F.forEach(f=>{const h=f.t*sc;o+=`<rect x="${xl}" y="${y}" width="10" height="${h}" fill="#a3ada8"/>`;if(h>9)o+=`<text x="${xl-8}" y="${y+h/2+4}" text-anchor="end">${esc(f.sector.replace('Communication Services','Communication').replace('Consumer ','Cons. ').replace('Financial Services','Financials').replace('Basic ',''))}</text>`;let a=y;for(const k of['up','flat','down']){const q=f[k]*sc;if(q>.2){const b=R[k].c,m=(xl+10+xr)/2;o+=`<path d="M${xl+10} ${a}C${m} ${a} ${m} ${b} ${xr} ${b}V${b+q}C${m} ${b+q} ${m} ${a+q} ${xl+10} ${a+q}Z" fill="var(--${k})" fill-opacity=".5"><title>${esc(f.sector)}: $${big(f[k]).replace(/<[^>]*>/g,'')} in ${k==='up'?'rising':k==='down'?'falling':'flat'} stocks</title></path>`;R[k].c+=q}a+=q}y+=h+gap});
  for(const[k,t]of[['up','Rising'],['flat','Flat'],['down','Falling']])if(tot[k])o+=`<rect x="${xr}" y="${R[k].y}" width="10" height="${tot[k]*sc}" fill="var(--${k})"/><text x="${xr+16}" y="${R[k].y+tot[k]*sc/2}">${t}</text><text class="d" x="${xr+16}" y="${R[k].y+tot[k]*sc/2+16}">$${big(tot[k])}</text>`;el.innerHTML=o}
+// ---------- buy and sell lines
+// SIGNALS-START
+// Buy: a daily close above the highest close of the 20 days before it. Sell: a close below the lowest close of the
+// 10 days before it. Each day uses only earlier days. A signal trades at the NEXT day's open. No costs, no dividends.
+function signals(D){const c=D.c,n=c.length-(D.live?1:0);if(n<22)return null;const top=i=>Math.max(...c.slice(i-20,i)),low=i=>Math.min(...c.slice(i-10,i));
+ const buy=[],sell=[],marks=[],trades=[];let on=false,ent=null;
+ for(let i=0;i<c.length;i++){buy.push(i>=20?top(i):null);sell.push(i>=20?low(i):null);if(i<20||i>=n)continue;
+  if(!on&&c[i]>buy[i])on=true;else if(on&&c[i]<sell[i])on=false;else continue;
+  marks.push({i,k:on?'B':'S',c:c[i]});if(i+1<c.length){if(on)ent=i+1;else if(ent!==null){trades.push({a:D.o[ent],b:D.o[i+1]});ent=null}}}
+ const last=c.at(-1),done=trades.length;if(ent!==null)trades.push({a:D.o[ent],b:last,open:true});
+ return{buy,sell,marks,on,n,nextBuy:top(n),nextSell:low(n),trades,done,rule:(trades.reduce((x,t)=>x*t.b/t.a,1)-1)*100,hold:(last/D.o[21]-1)*100,from:D.t[21]}}
+// SIGNALS-END
+const VIEWS={'EXIT RISK / REVIEW':'bad','REVIEW PARTIAL REDUCTION':'bad','CONSIDER ADDING':'good'};
+function verdict(d){const g=signals(d.daily);if(!g)return null;const m=g.marks.at(-1),fresh=m&&m.i===g.n-1,live=d.daily.live,on=d.daily.t[m?.i];let k,t,w;
+ if(g.on&&d.p<g.nextSell){k='sell';t=live?'Below the sell line now':'Below the sell line';w=`It counts only if today closes under ${px(g.nextSell,d.cur)}.`}
+ else if(!g.on&&d.p>g.nextBuy){k='buy';t=live?'Above the buy line now':'Above the buy line';w=`It counts only if today closes over ${px(g.nextBuy,d.cur)}.`}
+ else if(fresh){k=m.k==='B'?'buy':'sell';t=(m.k==='B'?'Buy':'Sell')+' signal at the last close';w=`Given on ${esc(on)} at ${px(m.c,d.cur)}.`}
+ else if(g.on){k='hold';t='Hold';w=`Buy signal on ${esc(on)}. It ends with a close under ${px(g.nextSell,d.cur)}.`}
+ else{k='wait';t='Wait, no buy signal';w=(m?`Last sell signal ${esc(on)}. `:'No signal in this period. ')+`A close over ${px(g.nextBuy,d.cur)} would be the next buy signal. The rule would not own this stock now.`}
+ return{...g,k,t,w}}
+const KS={sell:['Sell side','bad'],buy:['Buy side','good'],hold:['Hold','good'],wait:['Wait','']};
+function vSignals(){const h=S.holdings;if(!h)return empty('No portfolio refresh has been saved yet.');const R=S.report,old=R?Math.floor((Date.now()-new Date(R.date+'T21:00:00Z'))/864e5):0,L=h.order.map(s=>h.stocks[s]).filter(Boolean).map(d=>({d,v:verdict(d)})).filter(x=>x.v),o={sell:0,buy:1,hold:2,wait:3};L.sort((a,b)=>o[a.v.k]-o[b.v.k]);
+ const total=h.order.reduce((a,s)=>{const d=h.stocks[s],q=qty(s);return a+(d&&d.cur!=='CAD'&&q?.q?q.q*d.p:0)},0),names=k=>L.filter(x=>x.v.k===k).map(x=>x.d.s),say=(k,a)=>names(k).length?`<div class="fig"><b class="${k==='sell'?'down':k==='wait'?'':'up'}">${names(k).length}</b><span>${a}: ${names(k).map(esc).join(', ')}</span></div>`:'';
+ const wins=L.filter(x=>x.v.rule>x.v.hold).length,lost=L.filter(x=>x.v.rule<0).length,F=L.flatMap(x=>x.v.trades.filter(t=>!t.open)),fin=F.length,won=F.filter(t=>t.b>t.a).length,gone=h.order.filter(s=>!L.find(x=>x.d.s===s));
+ const range=({d,v})=>{const a=Math.min(v.nextSell,d.p),b=Math.max(v.nextBuy,d.p),z=(b-a)*.06||1,X=x=>((x-a+z)/(b-a+2*z)*100).toFixed(2);return`<div class="rng" role="img" aria-label="${esc(d.s)} price ${d.p}, sell line ${v.nextSell}, buy line ${v.nextBuy}"><i style="left:0;width:${X(v.nextSell)}%;background:var(--downbg)"></i><i style="left:${X(v.nextBuy)}%;right:0;background:var(--upbg)"></i><u style="left:${X(d.p)}%"></u></div>`};
+ const card=({d,v})=>{const q=qty(d.s),r=R?.rows?.[d.s],wt=q?.q&&d.cur!=='CAD'&&total?q.q*d.p/total*100:null,warn=[];if(d.trend.tone<0)warn.push('the trend is down');if(/High|Extreme/.test(d.risk.level))warn.push(`risk is ${d.risk.level.toLowerCase()}`);if(wt>25)warn.push(`it is already ${wt.toFixed(0)}% of your US stocks`);if(VIEWS[r?.view]==='bad')warn.push('your Portfolio report is cautious');
+  const at=q?.q&&num(q.a)?q.q*(v.nextSell-q.a):null;
+  return`<article class="sig"><div class="head"><div><h3>${tk(d.s)} ${px(d.p,d.cur)} <span style="font-weight:500">${pc(d.chg)}</span></h3><small>${esc(d.n)}</small></div><span class="tag ${KS[v.k][1]}">${esc(v.t)}</span></div><p>${v.w}</p><svg data-sig="${esc(d.s)}" role="img" aria-label="${esc(d.s)} daily prices with buy and sell signals"></svg>
+  <dl><div><dt>Sell line</dt><dd>${px(v.nextSell,d.cur)}</dd></div><div><dt>Buy line</dt><dd>${px(v.nextBuy,d.cur)}</dd></div><div><dt>Support${d.support[0]?.price>d.p?', now broken':''}</dt><dd>${px(d.support[0]?.price,d.cur)}</dd></div><div><dt>Resistance</dt><dd>${px(d.resistance[0]?.price,d.cur)}</dd></div>${q?.q?`<div><dt>Your average cost</dt><dd>${px(q.a,d.cur)}</dd></div><div><dt>Your gain or loss at the sell line</dt><dd>${num(at)?`<span class="${at>=0?'up':'down'}">${at>=0?'+':''}${fx(at,0)} ${esc(d.cur)}</span>`:NA}</dd></div>`:''}</dl>
+  ${r?`<p><b>Report view, ${esc(R.date)}:</b> ${esc(r.view.toLowerCase())}. ${esc(r.why)}.${r.add?` Add only: ${esc(r.add)}.`:''}</p>`:'<p class="na">No Portfolio report view saved for this stock.</p>'}${warn.length?`<p class="dim">Before buying more: ${esc(warn.join(', '))}.</p>`:''}</article>`};
+ return`<section><div class="head"><div><h2>Buy and sell lines for your ${L.length} stocks</h2><p class="dim">A fixed rule applied the same way to every stock. It is research, not advice, and it places no orders.</p></div>${stamp('holdings','Prices')}</div><div class="figs" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));margin-bottom:18px">${say('sell','sell side')}${say('buy','buy side')}${say('hold','hold')}${say('wait','wait, no buy signal')}</div>
+ <div>${L.map(x=>`<div class="srow"><span>${tk(x.d.s)}</span><span class="tag ${KS[x.v.k][1]}">${KS[x.v.k][0]}</span><span class="down">${px(x.v.nextSell,x.d.cur)}</span>${range(x)}<span class="up">${px(x.v.nextBuy,x.d.cur)}</span></div>`).join('')}</div><small>White mark: the price now. Red end: under the sell line. Green end: over the buy line. A line counts only at the daily close.</small>${gone.length?`<p class="na">N/A, not enough data: ${esc(gone.join(', '))}</p>`:''}${R&&old>2?`<p style="margin-top:8px"><span class="tag bad">Report views are ${old} days old</span></p>`:''}</section>
+ <section><div class="head"><div><h2>Charts</h2><p class="dim">B marks a buy signal, S a sell signal. Red and green steps are the lines for that day. A dashed white line is your average cost, when it fits.</p></div><div class="seg">${[[63,'3 months'],[126,'6 months']].map(x=>`<button data-sper="${x[0]}" aria-pressed="${ui.sper===x[0]}">${x[1]}</button>`).join('')}</div></div><div class="sigs">${L.map(card).join('')}</div></section>
+ <section><h2>${won} of ${fin} finished trades made money</h2><p class="dim" style="margin:6px 0 12px">Since ${esc(L[0]?.v.from)}, trading at the next day's open, before costs, taxes and dividends. The rule lost money in ${lost} of ${L.length} stocks. It did better than just holding in ${wins}, mostly because it sat in cash while prices fell. A few trades per stock cannot prove a rule works.</p><div class="scroll"><table><thead><tr><th class="l">Stock</th><th>Finished trades</th><th>Won</th><th>Rule</th><th>Just holding</th></tr></thead><tbody>${L.map(({d,v})=>`<tr><td class="l">${tk(d.s)}</td><td>${v.done}${v.trades.at(-1)?.open?' and 1 open':''}</td><td>${v.done?v.trades.filter(t=>!t.open&&t.b>t.a).length:NA}</td><td>${v.trades.length?pc(v.rule,1):'No trades'}</td><td>${pc(v.hold,1)}</td></tr>`).join('')}</tbody></table></div></section>
+ <section><h2>How to use it</h2><ul><li><b>Buy signal:</b> a daily close above the highest close of the previous 20 trading days, the same breakout your scanner looks for.</li><li><b>Sell signal:</b> a daily close below the lowest close of the previous 10 trading days.</li><li>Wait for the close. A line crossed at noon is often back by 4:00 PM.</li><li>Sell signals do not know your taxes or your reasons. Buy signals do not know the news: read the stock's own page and the report view first.</li><li>A gap overnight can take you out well below the sell line.</li></ul></section>`}
+function drawSig(){document.querySelectorAll('svg[data-sig]').forEach(el=>{const d=S.holdings.stocks[el.dataset.sig],D=d.daily,g=signals(D),W=el.clientWidth,N=D.t.length,n=Math.min(ui.sper,N),f=N-n,pr=58,H=W<500?230:270,A=H-22;el.setAttribute('height',H);const c=D.c.slice(f),B=g.buy.slice(f),Z=g.sell.slice(f),all=[...c,...B,...Z].filter(num);let lo=Math.min(...all),hi=Math.max(...all);const a=qty(d.s)?.a,sp=hi-lo||1,av=num(a)&&a>lo-sp*.15&&a<hi+sp*.15;if(av){lo=Math.min(lo,a);hi=Math.max(hi,a)}
+ const X=i=>(i+.5)*(W-pr)/n,Y=v=>20+(hi-v)/((hi-lo)||1)*(A-40),nd=hi<1?4:2,step=(q,col)=>{let p='';q.forEach((v,i)=>{if(num(v))p+=p?`H${X(i).toFixed(1)}V${Y(v).toFixed(1)}`:`M${X(i).toFixed(1)} ${Y(v).toFixed(1)}`});return`<path d="${p}" fill="none" stroke="${col}" stroke-width="1.4" stroke-opacity=".8"/>`};let o='';
+ for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3;o+=`<line x1="0" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1e2422"/><text class="d" x="${W-pr+6}" y="${Y(v)+4}">${v.toFixed(nd)}</text>`}
+ o+=step(B,'var(--up)')+step(Z,'var(--down)');if(av)o+=`<line x1="0" x2="${W-pr}" y1="${Y(a)}" y2="${Y(a)}" stroke="#fff" stroke-dasharray="6 5"/><text x="4" y="${Y(a)-5}">Your average cost</text>`;
+ o+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${c.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/>`;
+ g.marks.filter(m=>m.i>=f).forEach(m=>{const x=X(m.i-f),b=m.k==='B',y=Y(m.c),t=b?y+14:y-14;o+=`<g><title>${b?'Buy':'Sell'} signal ${esc(D.t[m.i])}, close ${m.c}</title><circle cx="${x}" cy="${t}" r="9" fill="var(--${b?'up':'down'})" stroke="var(--bg)" stroke-width="2"/><text x="${x}" y="${t+4.5}" text-anchor="middle" style="fill:#000;font-weight:600">${m.k}</text></g>`});
+ el.innerHTML=o+`<text class="d" x="0" y="${H-4}">${esc(D.t[f])}</text><text class="d" x="${W-pr}" y="${H-4}" text-anchor="end">${esc(D.t.at(-1))}${D.live?' (in progress)':''}</text>`})}
 // ---------- portfolio
 const qty=s=>pos?.rows?.[s];
 function vPortfolio(){const h=S.holdings,w=S.watchlist;if(!h)return empty('No portfolio refresh has been saved yet.');const L=h.order.map(s=>h.stocks[s]||{s,missing:h.missing?.[s]||'no data'}),any=L.some(d=>qty(d.s)?.q);
@@ -293,13 +338,13 @@ function drawChart(){const el=$('chart'),d=detail(open);if(!el||!d)return;const 
 function read(i,on=true){if(!geo)return;const{G,n,X,day}=geo;i=Math.max(0,Math.min(n-1,i));geo.i=i;const c=$('cross');c.setAttribute('x1',X(i));c.setAttribute('x2',X(i));c.setAttribute('stroke-opacity',on?.6:0);$('read').innerHTML=`${esc(G.t[i])}: open ${fx(G.o[i])}, high ${fx(G.h[i])}, low ${fx(G.l[i])}, close <b>${fx(G.c[i])}</b>, volume ${big(G.v[i])}${day?`, <span style="color:var(--e20)">EMA 20</span> ${fx(G.e20[i])}, <span style="color:var(--e50)">EMA 50</span> ${fx(G.e50[i])}, RSI ${fx(G.rsi[i],0)}`:`, <span style="color:var(--vw)">VWAP</span> ${fx(G.vw[i])}`}`}
 function show(s){open=s;const d=detail(s);if(ui.mode==='intraday'&&!d?.intraday)ui.mode='daily';$('sheet').innerHTML=sheet(s);if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;drawChart()}
 // ---------- render
-const V={market:vMarket,portfolio:vPortfolio,activity:vActivity,setups:vSetups,news:vNews,method:vMethod};
-function draws(){drawTape();drawMap();drawRot();drawFlow();drawPerf();drawScr()}
+const V={market:vMarket,portfolio:vPortfolio,signals:vSignals,activity:vActivity,setups:vSetups,news:vNews,method:vMethod};
+function draws(){drawTape();drawMap();drawRot();drawFlow();drawPerf();drawScr();drawSig()}
 function render(){if(!Object.keys(S).length)return;const editing=$('edit')&&!$('edit').hidden;sidx=null;$('main').innerHTML=V[ui.view]();document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+ui.view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));head();draws();if((editing||ui.draft)&&ui.view==='portfolio')editor();if($('syms').childElementCount!==(S.screener?.rows.length||0))$('syms').innerHTML=(S.screener?.rows||[]).map(r=>`<option value="${esc(r[0])}">`).join('');if(open&&$('dlg').open)drawChart()}
 const route=()=>{const h=location.hash.slice(1);ui.view=V[h]?h:'market';render()};
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
- if(d.s)show(d.s);else if(d.list){ui.list=d.list;render()}else if(d.color){ui.color=d.color;render()}else if(d.per){ui.per=+d.per;render()}
+ if(d.s)show(d.s);else if(d.list){ui.list=d.list;render()}else if(d.color){ui.color=d.color;render()}else if(d.per){ui.per=+d.per;render()}else if(d.sper){ui.sper=+d.sper;const y=scrollY;render();scrollTo(0,y)}
  else if(d.mode){ui.mode=d.mode;if(+d.range)ui.range=+d.range;const y=$('dlg').scrollTop;$('sheet').innerHTML=sheet(open);drawChart();$('dlg').scrollTop=y}
  else if(d.sort){const f=ui.scr;f.dir=f.sort===d.sort?-f.dir:-1;f.sort=d.sort;drawScr()}else if(d.pg){ui.scr.page+=+d.pg;drawScr()}
  else if(t.id==='shut')$('dlg').close();else if(t.id==='editb')editor();else if(t.id==='cancel'){ui.draft=null;$('edit').hidden=true}else if(t.id==='save')savePos();
@@ -320,7 +365,7 @@ async function start(state){if(state?.ui){Object.assign(ui,state.ui);open=state.
  try{db=await window.claude?.use?.('db')||null}catch{db=null}
  if(!db){clearTimeout(late);$('wait').textContent='This page keeps its data in a private store that this view cannot open. Open it on claude.ai, signed in as its owner.';return}
  const again=open;db.collection('sections').onSnapshot(s=>{clearTimeout(late);s.docs.forEach(x=>{S[x.id]=x.data()});if(!s.docs.length){if(!s.metadata?.fromCache)$('wait').textContent='No refresh has been saved yet. The next scheduled task fills this page.';return}route();if(again&&open===again&&!$('dlg').open)show(again)},e=>{clearTimeout(late);if($('wait'))$('wait').textContent='The private data could not be read: '+(e?.message||'access refused')+'.'});
- db.doc('portfolio/positions').onSnapshot(s=>{if(s.exists)pos=s.data();if(!s.metadata?.fromCache)posReady=true;if(ui.view==='portfolio'&&!ui.draft)render()},()=>{})}
+ db.doc('portfolio/positions').onSnapshot(s=>{if(s.exists)pos=s.data();if(!s.metadata?.fromCache)posReady=true;if((ui.view==='portfolio'&&!ui.draft)||ui.view==='signals')render()},()=>{})}
 window.claude?.hot?.snapshot?.(()=>({ui,open}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
