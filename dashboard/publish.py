@@ -133,6 +133,27 @@ def merge_skills(new, old):
     return dict(new, skills=rows)
 
 
+def merge_research(new, old):
+    """What SEC did not deliver this time stays as it was: results by company, and filings under three days old."""
+    out, kept = dict(new), []
+    before = (old or {}).get("facts") or {}
+    lost = sorted(s for s in before if s not in (new.get("facts") or {}))
+    if lost:
+        out["facts"] = dict(before, **(new.get("facts") or {}))
+        kept.append("filed results of " + ", ".join(lost))
+    if not new.get("sec_read", True):
+        have = {(x.get("tk"), x.get("title")) for x in new.get("news") or []}
+        since = (datetime.datetime.strptime(new["data_as_of"], "%Y-%m-%dT%H:%M:%SZ")
+                 - datetime.timedelta(hours=72)).strftime("%Y-%m-%dT%H:%M:%S")
+        more = [x for x in (old or {}).get("news") or [] if x.get("fact") and str(x.get("t")) >= since
+                and (x.get("tk"), x.get("title")) not in have]
+        if more:
+            out["news"] = sorted((new.get("news") or []) + more, key=lambda x: str(x.get("t")), reverse=True)
+            kept.append("%d filings" % len(more))
+    out["kept"] = kept
+    return out, kept
+
+
 def decide(built, live):
     """-> (docs to write {name: doc}, held {name: why}, notes)."""
     write, held, notes = {}, {}, []
@@ -148,6 +169,10 @@ def decide(built, live):
             doc, kept = merge_stocks(doc, old)
             if kept:
                 notes.append("%s: kept the stored numbers of %s" % (name, ", ".join(kept)))
+        if not why and name == "research":
+            doc, kept = merge_research(doc, old)
+            if kept:
+                notes.append("research: kept the stored " + " and ".join(kept))
         if not why and name == "skills":
             doc = merge_skills(doc, old)
         if not why and name == "setups" and old and not doc.get("daily_hits"):

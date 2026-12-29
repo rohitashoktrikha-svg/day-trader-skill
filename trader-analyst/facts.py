@@ -34,8 +34,10 @@ How the quarters are built:
     placed on the company's fiscal calendar and marked "inferred".
   - Revenue is read from the first concept a company uses of:
     RevenueFromContractWithCustomerExcludingAssessedTax, Revenues,
-    RevenuesNetOfInterestExpense, SalesRevenueNet and a few more. Banks and
-    insurers report revenue differently; margins for them can be blank.
+    RevenuesNetOfInterestExpense, SalesRevenueNet and a few more. When the
+    first one is only a part (a lender's fees, without its interest) and the
+    company files a larger total for the same quarter, the total is used.
+    Banks and insurers have no gross margin: it stays blank.
 
 --metrics FILE merges one row per ticker into a JSON file (for notes or a sheet)
 (TTM revenue and EPS, margins, growth). Offline: --offline DIR reads
@@ -79,6 +81,8 @@ CONCEPTS = {
     "net_income": ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"],
     "eps_diluted": ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"],
 }
+# filed totals that contain contract revenue, best first
+TOTALS = ("RevenuesNetOfInterestExpense", "Revenues")
 FLOWS = ("revenue", "cost_of_revenue", "gross_profit", "operating_income", "net_income")
 
 
@@ -319,6 +323,14 @@ def series(companyfacts, key, derive_q4=True):
                 added = True
         if added:
             used.append(concept)
+    if key == "revenue":
+        for concept in TOTALS:
+            for end, v in quarterly(facts_for(companyfacts, concept, unit), derive_q4).items():
+                have = merged[end]
+                if have["concept"].startswith("RevenueFromContract") and v["value"] > have["value"] > 0:
+                    merged[end] = dict(v, concept=concept, part=have["value"])
+                    if concept not in used:
+                        used.append(concept)
     return merged, used
 
 
@@ -359,12 +371,17 @@ def analyse(companyfacts, quarters=6, name=None):
     for end in ends:
         r = rev.get(end, {}).get("value")
         gp = s["gross_profit"].get(end, {}).get("value")
-        if gp is None and r is not None and end in s["cost_of_revenue"]:
+        lender = rev.get(end, {}).get("concept") == "RevenuesNetOfInterestExpense"
+        if lender:
+            gp = None
+        elif gp is None and r is not None and end in s["cost_of_revenue"]:
             gp = r - s["cost_of_revenue"][end]["value"]
         oi = s["operating_income"].get(end, {}).get("value")
         ni = s["net_income"].get(end, {}).get("value")
         eps = s["eps_diluted"].get(end, {}).get("value")
         prior = {k: _yoy_match(s[k], end) for k in ("revenue", "net_income", "eps_diluted")}
+        if prior["revenue"] and end in rev and ("part" in prior["revenue"]) != ("part" in rev[end]):
+            prior["revenue"] = None   # a total against a part is not growth
         base = rev.get(end) or s["net_income"].get(end) or {}
         fq, fy, how = label(end)
         rows.append({

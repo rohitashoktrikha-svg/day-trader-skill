@@ -538,7 +538,9 @@ def research(sk, tickers):
             if x["fact"] or seen[x["tk"]] <= NEWS_EACH:
                 keep.append(x)
         out["news"], out["news_total"] = keep, total
-        errs = [str(e)[:200] for e in doc.get("errors") or []]
+        notes = [str(e) for e in doc.get("notes") or []]   # some only say that a long list was cut short
+        errs = [e[:200] for e in notes if "not listed" not in e and "were listed but" not in e]
+        out["sec_read"] = not any("SEC filings skipped" in e or "SEC ticker list" in e for e in notes)
         out["errors"] += errs
         sk.done("trader-news", "%d items in 72 hours on %d tickers, %d verified filings or halts" % (
             total, len(us), sum(x["fact"] for x in out["news"])), None, errs[0] if errs else None)
@@ -919,6 +921,12 @@ def build(a):
         if not docs["research"]["news"] and not docs["research"]["facts"]:
             problems["research"] = "no news and no filings came back"
             del docs["research"]
+        else:
+            gaps = [] if docs["research"].get("sec_read") else ["SEC filings were not read"]
+            if sk.log["trader-analyst"]["status"] == "error":
+                gaps.append("trader-analyst failed: %s" % sk.log["trader-analyst"]["errors"][-1][:160])
+            if gaps:
+                problems["research"] = "; ".join(gaps)
     if "setups" in want:   # its own section, so a portfolio refresh does not wipe the day's setups
         docs["setups"] = section("setups", {"daily_hits": hits or None, "setups": plan}, iso(now),
                                  "trader-scanner, entry, exit, timemachine, budget and risk", profile, day)

@@ -23,6 +23,34 @@ def run(args):
     return code, out.getvalue(), err.getvalue()
 
 
+class Lender(unittest.TestCase):
+    """Made-up numbers: contract revenue is only the fees, the filed total includes interest."""
+
+    def facts(self, total_from=0):
+        q = [("2025-07-01", "2025-09-30", 100, 900), ("2025-10-01", "2025-12-31", 110, 1000),
+             ("2026-01-01", "2026-03-31", 120, 1100), ("2026-04-01", "2026-06-30", 130, 1200),
+             ("2026-07-01", "2026-09-30", 150, 1350)]
+        def rows(vals):
+            return {"units": {"USD": [{"start": s, "end": e, "val": v, "fy": int(e[:4]), "fp": "Q3", "form": "10-Q",
+                                       "filed": e, "accn": e} for s, e, v in vals]}}
+        return {"entityName": "Test Lender", "cik": 1, "facts": {"us-gaap": {
+            "RevenueFromContractWithCustomerExcludingAssessedTax": rows([(s, e, a) for s, e, a, _ in q]),
+            "RevenuesNetOfInterestExpense": rows([(s, e, b) for s, e, _, b in q[total_from:]]),
+            "CostOfRevenue": rows([(s, e, 160) for s, e, _, _ in q]),
+            "NetIncomeLoss": rows([(s, e, 200) for s, e, _, _ in q])}}}
+
+    def test_the_filed_total_is_used_and_gross_margin_is_blank(self):
+        r = facts.analyse(self.facts())
+        self.assertEqual((r["rows"][0]["revenue"], r["rows"][0]["revenue_yoy"]), (1350, 50.0))
+        self.assertIsNone(r["rows"][0]["gross_margin"])
+        self.assertEqual(r["ttm"]["revenue"], 4650)
+
+    def test_a_total_is_never_compared_with_a_part(self):
+        r = facts.analyse(self.facts(total_from=1))
+        self.assertEqual(r["rows"][0]["revenue"], 1350)
+        self.assertIsNone(r["rows"][0]["revenue_yoy"])
+
+
 class Apple(unittest.TestCase):
     def setUp(self):
         self.r = facts.analyse(companyfacts("0000320193"), quarters=8)
