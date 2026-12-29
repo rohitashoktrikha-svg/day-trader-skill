@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -398,6 +399,39 @@ class Publishing(unittest.TestCase):
         r = build.research(sk, ["AAA"])
         self.assertEqual((r["errors"], r["sec_read"]), (["SEC filings skipped: set it"], False))
         self.assertEqual(sk.notes["trader-news"], "SEC filings skipped: set it")
+
+    def test_report_views_are_strict_and_never_go_back(self):
+        live = self.live(holdings=dict(doc("holdings"), order=["AAA"]))
+        now = "2026-12-29T19:00:00Z"
+        ok = {"date": "2026-12-29", "rows": {"AAA": {"view": "HOLD / MONITOR", "why": "steady"}}}
+        self.assertEqual(publish.report_doc(ok, live, now)["rows"], ok["rows"])
+        def row(**k):
+            return {"date": "2026-12-29", "rows": {"AAA": dict({"view": "HOLD / MONITOR", "why": "x"}, **k)}}
+        for bad in (row(view="BUY NOW"), row(quantity="5"), row(why=5), row(why="x" * 201), dict(ok, rows={}),
+                    dict(ok, date="2026-12-30"), dict(ok, rows={"ZZZ": ok["rows"]["AAA"]}), dict(ok, cost=1)):
+            with self.assertRaises(publish.PlanError):
+                publish.report_doc(bad, live, now)
+        live["report"] = {"version": 1, "data": {"date": "2026-12-30"}}
+        with self.assertRaises(publish.PlanError):
+            publish.report_doc(ok, live, now)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_buy_and_sell_signals_use_only_earlier_days(self):
+        with open(os.path.join(ROOT, "dashboard", "page", "index.html"), encoding="utf-8") as fh:
+            js = fh.read().split("// SIGNALS-START")[1].split("// SIGNALS-END")[0]
+        c = [10] * 20 + [11, 12, 13, 12, 9, 8, 20]
+        d = {"c": c, "o": [x + .5 for x in c], "t": [str(i) for i in range(len(c))], "live": True}
+        def run(d):
+            p = subprocess.run(["node", "-e", js + "console.log(JSON.stringify(signals(%s)))" % json.dumps(d)],
+                               stdout=subprocess.PIPE, check=True)
+            return json.loads(p.stdout.decode())
+        r = run(d)
+        self.assertEqual([(m["i"], m["k"]) for m in r["marks"]], [(20, "B"), (24, "S")])   # the live 20 is no signal
+        self.assertEqual(r["trades"], [{"a": 12.5, "b": 8.5}])                             # next day's open, both ways
+        self.assertEqual((r["on"], r["nextBuy"], r["nextSell"]), (False, 13, 8))
+        d["live"] = False
+        self.assertEqual(run(d)["marks"][:2], r["marks"])                                  # later bars change nothing
+        self.assertIsNone(run({"c": [1] * 5, "o": [1] * 5, "t": [""] * 5, "live": False}))
 
     def test_sector_names_accumulate(self):
         w, _, _ = publish.decide({"sectors": doc("sectors", map={"B": "Energy"})},

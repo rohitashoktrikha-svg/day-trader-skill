@@ -41,5 +41,22 @@ it, edit, move or leave out built files, or fill in a missing number. Do not com
 anything. In the report, say which sections were updated, held back or failed.
 ```
 
+## Report views on the "Buy and sell" page
+
+The buy and sell charts refresh with every task. To also refresh the report's view of each
+holding, add this below the block in the portfolio task only:
+
+```
+REPORT VIEWS
+
+After the dashboard update, save your PART 3 conclusions to a file VIEWS.json:
+{"date": "YYYY-MM-DD", "rows": {"TICKER": {"view": "...", "why": "...", "add": "..."}}}
+"view" is one of my six classifications, "why" is under 15 words, and "add" (optional) is
+the condition for adding. Never include quantities, purchase prices, values or gains.
+Save the page's "sections" again to a new FILE, then run:
+python3 dashboard/publish.py report --live FILE --views VIEWS.json
+Send the printed list, unchanged, as one database write.
+```
+
 Work through one task first: run it by hand once, then look at the page's refresh log
 under "Data and method" before you change the other three.

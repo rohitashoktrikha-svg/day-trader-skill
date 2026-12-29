@@ -5,6 +5,10 @@ Standard library only. It never talks to claude.ai: Claude does the one read and
     python3 dashboard/publish.py plan --live FILE    # FILE = the page's "sections" collection, saved by db_list
     python3 dashboard/publish.py plan --first        # nothing stored yet
     python3 dashboard/publish.py note --live FILE --error "why the refresh failed"
+    python3 dashboard/publish.py report --live FILE --views VIEWS.json    # the portfolio report's conclusions
+
+VIEWS.json is {"date": "2026-01-05", "rows": {"AAPL": {"view": "HOLD / MONITOR", "why": "...", "add": "..."}}}.
+It may hold no other field, so quantities, prices paid and gains cannot travel with it.
 
 plan checks every section in trader/dashboard/out/ and writes the ones that may be
 published to trader/dashboard/publish/, then prints the exact `files` list for the
@@ -224,14 +228,44 @@ def emit(write, live, out):
     return files
 
 
+VIEWS = ("CONSIDER ADDING", "HOLD / MONITOR", "WAIT FOR CONFIRMATION", "REVIEW PARTIAL REDUCTION",
+         "EXIT RISK / REVIEW", "INSUFFICIENT DATA")
+
+
+def report_doc(views, live, now):
+    """The report's view of each holding -> the "report" section. Strict: known tickers, views and fields only."""
+    order = ((live.get("holdings") or {}).get("data") or {}).get("order") or []
+    if not isinstance(views, dict) or set(views) != {"date", "rows"} or not isinstance(views["rows"], dict):
+        raise PlanError("the views file needs exactly: date, rows")
+    if not re.match(r"^\d{4}-\d\d-\d\d$", str(views["date"])) or views["date"] > now[:10]:
+        raise PlanError("the report date must be YYYY-MM-DD and not in the future")
+    old = ((live.get("report") or {}).get("data") or {}).get("date")
+    if old and old > views["date"]:
+        raise PlanError("the page already holds a newer report (%s)" % old)
+    if not views["rows"]:
+        raise PlanError("the report has no rows")
+    for s, r in views["rows"].items():
+        if s not in order:
+            raise PlanError("%s is not one of the page's holdings" % s)
+        if not isinstance(r, dict) or not {"view", "why"} <= set(r) <= {"view", "why", "add"}:
+            raise PlanError("%s may only have: view, why, add" % s)
+        if r["view"] not in VIEWS:
+            raise PlanError("%s has an unknown view: %s" % (s, r["view"]))
+        if any(not isinstance(v, str) or len(v) > 200 for v in r.values()):
+            raise PlanError("%s: every field is text of at most 200 characters" % s)
+    return {"section": "report", "data_as_of": now, "generated_at": now, "date": views["date"],
+            "source": "the portfolio report", "rows": views["rows"]}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Plan a safe update of the private dashboard.")
-    ap.add_argument("cmd", choices=["plan", "note"])
+    ap.add_argument("cmd", choices=["plan", "note", "report"])
     ap.add_argument("--live", help="the stored sections, as saved by db_list with as_file")
     ap.add_argument("--first", action="store_true", help="the page has no sections yet")
     ap.add_argument("--built", default=os.path.join(BASE, "out"))
     ap.add_argument("--out", default=os.path.join(BASE, "publish"))
     ap.add_argument("--error", help="note: what went wrong")
+    ap.add_argument("--views", help="report: the JSON file with the report's views")
     a = ap.parse_args(argv)
     try:
         if not a.live and not a.first:
@@ -241,6 +275,16 @@ def main(argv=None):
             raise PlanError("no stored sections in %s: read the page's database again, and use --first only for a "
                             "page that has never been filled" % a.live)
         now, built, summary = utc_now(), {}, {}
+        if a.cmd == "report":
+            try:
+                with open(a.views or "", encoding="utf-8") as fh:
+                    views = json.load(fh)
+            except (OSError, ValueError) as e:
+                raise PlanError("cannot read the views file: %s" % e)
+            files = emit({"report": report_doc(views, live, now)}, live, a.out)
+            print("Write this document (set, with this version):")
+            print(json.dumps(files, indent=1))
+            return 0
         if a.cmd == "plan":
             path = os.path.join(a.built, "_summary.json")
             if not os.path.exists(path):
