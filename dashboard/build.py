@@ -919,8 +919,11 @@ def build(a):
         if not docs["research"]["news"] and not docs["research"]["facts"]:
             problems["research"] = "no news and no filings came back"
             del docs["research"]
-    docs["skills"] = section("skills", {"skills": [sk.log[s] for s in SKILLS], "daily_hits": hits, "setups": plan,
-                                        "alerts": rings}, iso(now), "the 11 project skills", profile, day)
+    if "setups" in want:   # its own section, so a portfolio refresh does not wipe the day's setups
+        docs["setups"] = section("setups", {"daily_hits": hits or None, "setups": plan}, iso(now),
+                                 "trader-scanner, entry, exit, timemachine, budget and risk", profile, day)
+    docs["skills"] = section("skills", {"skills": [sk.log[s] for s in SKILLS], "alerts": rings}, iso(now),
+                             "the 11 project skills", profile, day)
     for name, d in docs.items():
         with open(os.path.join(a.out, name + ".json"), "w", encoding="utf-8") as fh:
             json.dump(d, fh, separators=(",", ":"), ensure_ascii=False)

@@ -358,6 +358,18 @@ class Publishing(unittest.TestCase):
         with mock.patch.object(publish, "MAX_BYTES", 10):
             self.assertIn("size limit", publish.decide({"tape": doc("tape")}, {})[1]["tape"])
 
+    def test_a_portfolio_refresh_keeps_setups_and_the_last_skill_results(self):
+        self.assertNotIn("setups", build.PROFILES["portfolio"])
+        ran = {"name": "trader-exit", "status": "ran", "runs": 3, "summary": "3 plans", "reason": ""}
+        skip = {"name": "trader-exit", "status": "skipped", "runs": 0, "summary": "", "reason": "not today"}
+        old = doc("skills", "2026-12-28T17:00:00Z", skills=[ran])
+        w, _, _ = publish.decide({"skills": doc("skills", skills=[skip])}, self.live(skills=old, setups=doc("setups")))
+        self.assertEqual(sorted(w), ["skills"])
+        r = w["skills"]["skills"][0]
+        self.assertEqual((r["summary"], r["earlier"]), ("3 plans", True))
+        w, _, _ = publish.decide({"skills": doc("skills", skills=[ran])}, self.live(skills=old))
+        self.assertNotIn("earlier", w["skills"]["skills"][0])
+
     def test_sector_names_accumulate(self):
         w, _, _ = publish.decide({"sectors": doc("sectors", map={"B": "Energy"})},
                                  self.live(sectors=doc("sectors", "2026-12-28T17:00:00Z", map={"A": "Utilities"})))

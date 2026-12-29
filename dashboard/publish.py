@@ -33,7 +33,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 BASE = os.path.join(ROOT, "trader", "dashboard")
-SECTIONS = ("market", "screener", "sectors", "tape", "holdings", "watchlist", "indexes", "research", "skills")
+SECTIONS = ("market", "screener", "sectors", "tape", "holdings", "watchlist", "indexes", "research", "setups", "skills")
 BY_STOCK = ("holdings", "watchlist", "indexes")
 MAX_BYTES = 250 * 1024       # the database takes 256 KiB a document
 KEEP_RUNS = 24
@@ -121,6 +121,18 @@ def merge_stocks(new, old):
     return out, kept
 
 
+def merge_skills(new, old):
+    """A skill this refresh did not run keeps its last real result, marked as earlier."""
+    before = {r.get("name"): r for r in (old or {}).get("skills") or []}
+    rows = []
+    for r in new.get("skills") or []:
+        b = before.get(r["name"])
+        if r["status"] == "skipped" and b and b.get("runs"):
+            r = dict(b, earlier=True, reason=r["reason"])
+        rows.append(r)
+    return dict(new, skills=rows)
+
+
 def decide(built, live):
     """-> (docs to write {name: doc}, held {name: why}, notes)."""
     write, held, notes = {}, {}, []
@@ -136,6 +148,10 @@ def decide(built, live):
             doc, kept = merge_stocks(doc, old)
             if kept:
                 notes.append("%s: kept the stored numbers of %s" % (name, ", ".join(kept)))
+        if not why and name == "skills":
+            doc = merge_skills(doc, old)
+        if not why and name == "setups" and old and not doc.get("daily_hits"):
+            doc = dict(doc, daily_hits=old.get("daily_hits"))   # it carries its own date
         if not why and name == "sectors" and old:
             doc = dict(doc, map=dict(old.get("map") or {}, **(doc.get("map") or {})))
         if not why and len(json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) > MAX_BYTES:
