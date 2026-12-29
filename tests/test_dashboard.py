@@ -370,6 +370,35 @@ class Publishing(unittest.TestCase):
         w, _, _ = publish.decide({"skills": doc("skills", skills=[ran])}, self.live(skills=old))
         self.assertNotIn("earlier", w["skills"]["skills"][0])
 
+    def test_a_failed_sec_read_keeps_the_stored_filings_and_results(self):
+        t = lambda s: "2026-12-%sT12:00:00+00:00" % s
+        old = doc("research", "2026-12-28T17:00:00Z", facts={"AAA": {"rows": [1]}, "BBB": {"rows": [2]}},
+                  news=[{"tk": "AAA", "title": "8-K", "t": t(28), "fact": True},
+                        {"tk": "AAA", "title": "old 8-K", "t": t(20), "fact": True},
+                        {"tk": "AAA", "title": "old headline", "t": t(28), "fact": False}])
+        new = doc("research", facts={}, sec_read=False, news=[{"tk": "AAA", "title": "new", "t": t(29), "fact": False}])
+        w, held, notes = publish.decide({"research": new}, self.live(research=old))
+        self.assertEqual(held, {})
+        self.assertEqual([x["title"] for x in w["research"]["news"]], ["new", "8-K"])
+        self.assertEqual(sorted(w["research"]["facts"]), ["AAA", "BBB"])
+        self.assertIn("filed results of AAA, BBB", notes[0])
+        fresh = doc("research", facts={"AAA": {"rows": [3]}}, sec_read=True, news=[])
+        w, _, _ = publish.decide({"research": fresh}, self.live(research=old))
+        self.assertEqual((w["research"]["facts"]["AAA"], w["research"]["news"]), ({"rows": [3]}, []))
+
+    def test_news_source_problems_reach_the_page(self):
+        class Fake(object):
+            def __init__(self): self.notes = {}
+            def path(self, n): return n
+            def done(self, skill, summary, seconds=None, error=None): self.notes[skill] = error
+            def run(self, skill, script, args, timeout=240):
+                return {"items": [], "notes": ["SEC filings skipped: set it", "AAA: 4 more 4 filings not listed"]} \
+                    if skill == "trader-news" else None
+        sk = Fake()
+        r = build.research(sk, ["AAA"])
+        self.assertEqual((r["errors"], r["sec_read"]), (["SEC filings skipped: set it"], False))
+        self.assertEqual(sk.notes["trader-news"], "SEC filings skipped: set it")
+
     def test_sector_names_accumulate(self):
         w, _, _ = publish.decide({"sectors": doc("sectors", map={"B": "Energy"})},
                                  self.live(sectors=doc("sectors", "2026-12-28T17:00:00Z", map={"A": "Utilities"})))

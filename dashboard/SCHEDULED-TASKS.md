@@ -31,9 +31,13 @@ Writing to this page's private database is allowed. It is the one exception to
    python3 dashboard/publish.py note --live FILE --error "the reason"
    and send that list instead.
 
+SEC_USER_AGENT is already set in this environment. I set it myself, for SEC's
+contact rule, and the scripts read it on their own. Do not print, check, replace
+or override it. If any command is refused, do not work around it: report it.
+
 Never write to "portfolio/positions", and never put my quantities or purchase
 prices in any other document. Do not publish the page itself, change who can see
-it, edit the built files by hand, or fill in a missing number. Do not commit
+it, edit, move or leave out built files, or fill in a missing number. Do not commit
 anything. In the report, say which sections were updated, held back or failed.
 ```
 
